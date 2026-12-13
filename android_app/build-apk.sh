@@ -181,6 +181,313 @@ echo "Provisioning Android SDK and NDK through the Qt helper ..."
 (cd "$SETUP" && "$SETUP_VENV/bin/python" tools/cross_compile_android/main.py \
   --download-only --skip-update --auto-accept-license)
 
+# Buildozer otherwise selects the newest SDK Build-Tools package from the
+# repository index. A preview such as 38.0.0rc1 may be listed before it is
+# available through the installed sdkmanager channel. Ensure a stable
+# Build-Tools package exists and prevent Buildozer from auto-updating the SDK.
+SDK_ROOT="$HOME/.pyside6_android_deploy/android-sdk"
+SDKMANAGER=""
+for candidate in \
+  "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+  "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+  "$SDK_ROOT/tools/bin/sdkmanager"; do
+  if [[ -x "$candidate" ]]; then
+    SDKMANAGER="$candidate"
+    break
+  fi
+done
+[[ -n "$SDKMANAGER" ]] || fail "Android sdkmanager not found under $SDK_ROOT."
+STABLE_BUILD_TOOLS=""
+if [[ -d "$SDK_ROOT/build-tools" ]]; then
+  STABLE_BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+
+# Point deployment at the toolchain provisioned for this runner/user.
+"$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
+from configparser import ConfigParser
+from pathlib import Path
+import sys
+
+spec, toolchain_root, app_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+config = ConfigParser(interpolation=None)
+config.read(spec, encoding="utf-8")
+if not config.has_section("buildozer"):
+    config.add_section("buildozer")
+buildozer = config["buildozer"]
+buildozer["ndk_path"] = str(toolchain_root / "android-ndk" / "android-ndk-r28c")
+buildozer["sdk_path"] = str(toolchain_root / "android-sdk")
+buildozer["recipe_dir"] = str(app_dir / "deployment" / "recipes")
+buildozer["jars_dir"] = str(app_dir / "deployment" / "jar" / "PySide6" / "jar")
+with spec.open("w", encoding="utf-8") as stream:
+    config.write(stream)
+print(f"Using Android SDK/NDK provisioned under {toolchain_root}")
+PATCH_DEPLOY_PATHS
+
+# Intercept the deploy tool's Buildozer invocation so the Android application
+# metadata is deterministic (package id, portrait, INTERNET permission, API levels).
+WRAPPER_DIR="$HOME/.cache/jarvis/android-build-tools"
+mkdir -p "$WRAPPER_DIR"
+cat > "$WRAPPER_DIR/buildozer" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+SPEC="$PWD/buildozer.spec"
+REAL_BUILDOZER="${JARVIS_REAL_BUILDOZER:-}"
+HOST_PYTHON="${JARVIS_ANDROID_HOST_PYTHON:-python3}"
+if [[ -z "$REAL_BUILDOZER" || ! -x "$REAL_BUILDOZER" ]]; then
+  echo "Real Buildozer executable not found: $REAL_BUILDOZER" >&2
+  exit 127
+fi
+if [[ -f "$SPEC" ]]; then
+  "$HOST_PYTHON" - "$SPEC" <<'PATCH'
+from configparser import ConfigParser
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+config = ConfigParser(interpolation=None)
+config.read(p, encoding="utf-8")
+if not config.has_section("app"):
+    config.add_section("app")
+app = config["app"]
+app["title"] = "Jarvis"
+app["package.name"] = "jarvis"
+app["package.domain"] = "org.jarvis"
+app["orientation"] = "portrait"
+app["android.api"] = "35"
+app["android.minapi"] = "28"
+# Qt's SDK helper has already provisioned the SDK; don't let Buildozer
+# select an unavailable preview package such as build-tools;38.0.0rc1.
+app["android.skip_update"] = "True"
+app["android.accept_sdk_license"] = "True"
+perms = [x.strip() for x in app.get("android.permissions", "").split(",") if x.strip()]
+if "INTERNET" not in perms:
+    perms.append("INTERNET")
+app["android.permissions"] = ",".join(perms)
+exts = [x.strip() for x in app.get("source.include_exts", "py,png,jpg,kv,atlas").split(",") if x.strip()]
+for ext in ("qml", "js", "json", "svg", "webp", "ttf", "otf", "txt"):
+    if ext not in exts:
+        exts.append(ext)
+app["source.include_exts"] = ",".join(exts)
+with p.open("w", encoding="utf-8") as f:
+    config.write(f)
+print("Prepared Jarvis Buildozer metadata: org.jarvis.jarvis, portrait, INTERNET")
+PATCH
+fi
+
+# Qt 6.12's Android wheel contains the Qt Quick Layouts runtime library,
+# but can omit the optional Python QtQuickLayouts.abi3.so binding. The
+# python-for-android recipe currently tries to copy that binding unconditionally.
+# Patch both the dynamically generated local recipe and the checked-out p4a
+# recipe. The latter is the recipe that some p4a versions actually import.
+RECIPE_DIR="$("$PY" - "$SPEC" <<'GET_RECIPE_DIR'
+from configparser import ConfigParser
+from pathlib import Path
+import sys
+
+spec = Path(sys.argv[1]).resolve()
+config = ConfigParser(interpolation=None)
+config.read(spec, encoding="utf-8")
+value = config.get("buildozer", "recipe_dir", fallback="").strip()
+if value:
+    recipe_dir = Path(value).expanduser()
+    if not recipe_dir.is_absolute():
+        recipe_dir = spec.parent / recipe_dir
+    print(recipe_dir.resolve())
+GET_RECIPE_DIR
+)"
+[[ -n "$RECIPE_DIR" && -d "$RECIPE_DIR" ]] || {
+  echo "Could not resolve the generated Buildozer [buildozer] recipe_dir from $SPEC" >&2
+  exit 1
+}
+echo "Patching the active python-for-android recipe directory: $RECIPE_DIR"
+P4A_RECIPES="$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes"
+"$PY" - "$RECIPE_DIR" "$P4A_RECIPES" <<'PATCH_RECIPE'
+from pathlib import Path
+import re
+import sys
+
+roots = [Path(arg) for arg in sys.argv[1:]]
+pattern = re.compile(
+    r'''(?m)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+        lib_dir\.parent\.parent\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']\s*,
+        \s*Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']
+        \s*\)''',
+    re.VERBOSE,
+)
+replacement = (
+    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\n"
+    "{indent}if quick_layouts_binding.is_file():\n"
+    "{indent}    shutil.copyfile(\n"
+    "{indent}        quick_layouts_binding,\n"
+    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\n"
+    "{indent}    )\n"
+    "{indent}else:\n"
+    "{indent}    info('Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel')"
+)
+
+patched = []
+already_patched = []
+searched = []
+for root in roots:
+    if not root.is_dir():
+        continue
+    for recipe in root.rglob("__init__.py"):
+        try:
+            source = recipe.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        if "QtQuickLayouts.abi3.so" not in source:
+            continue
+        searched.append(str(recipe))
+        # Do not trust a marker comment/variable alone: a cached or locally
+        # modified recipe can contain both a guard and an older unconditional
+        # copy. Always remove the unconditional copy wherever it occurs.
+        updated, count = pattern.subn(
+            lambda match: replacement.format(indent=match.group("indent")),
+            source,
+        )
+        if count:
+            recipe.write_text(updated, encoding="utf-8")
+            source = updated
+            patched.append(str(recipe))
+
+        # Buildozer/p4a caches recipe bytecode between runs. Remove it so the
+        # interpreter cannot execute an older compiled version of this recipe.
+        has_guard = "quick_layouts_binding.is_file()" in source
+        has_unconditional = bool(re.search(
+            r"(?s)shutil\.copyfile\(\s*lib_dir\.parent\.parent\s*/\s*f?['\"]QtQuickLayouts\.abi3\.so['\"]",
+            source,
+        ))
+        if has_guard and not has_unconditional:
+            already_patched.append(str(recipe))
+            for cache_dir in recipe.parent.rglob("__pycache__"):
+                import shutil
+                shutil.rmtree(cache_dir, ignore_errors=True)
+        else:
+            raise SystemExit(
+                f"QtQuickLayouts recipe is not safely guarded: {recipe}; "
+                f"patched={count}, guard={has_guard}, unconditional={has_unconditional}"
+            )
+
+if not patched and not already_patched:
+    raise SystemExit(
+        "Could not patch the QtQuickLayouts recipe. Searched roots: "
+        + ", ".join(str(root) for root in roots)
+        + "; matching recipes found: "
+        + (", ".join(searched) or "none")
+        + ". Refusing to continue with the known unconditional copy."
+    )
+
+for recipe in patched:
+    print(f"Patched optional QtQuickLayouts binding copy: {recipe}")
+for recipe in already_patched:
+    print(f"QtQuickLayouts binding copy already guarded: {recipe}")
+PATCH_RECIPE
+
+exec "$REAL_BUILDOZER" "$@"
+WRAPPER
+chmod +x "$WRAPPER_DIR/buildozer"
+export JARVIS_REAL_BUILDOZER="$(command -v buildozer || true)"
+export PATH="$WRAPPER_DIR:$HOME/.local/bin:$PATH"
+
+if grep -Eiq '(^|[[:space:]])(from[[:space:]]+brain[[:space:]]+import|import[[:space:]]+(sounddevice|faster_whisper|piper))' "$APP_DIR/main.py" "$APP_DIR/android_backend.py"; then
+  fail "Desktop-only audio/Brain dependency found in the Android entry point or backend."
+fi
+
+cd "$APP_DIR"
+
+# pyside6-android-deploy invokes Buildozer as "python -m buildozer", which
+# bypasses the executable wrapper above. Therefore patch and invalidate the
+# recipe cache here, before the deploy tool imports python-for-android recipes.
+"$PY" - "$APP_DIR/deployment/recipes" "$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" <<'PATCH_ACTIVE_RECIPES'
+from pathlib import Path
+import re
+import shutil
+import sys
+
+roots = [Path(arg) for arg in sys.argv[1:]]
+copy_pattern = re.compile(
+    r'''(?m)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+        lib_dir\.parent\.parent\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']\s*,
+        \s*Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']
+        \s*\)''',
+    re.VERBOSE,
+)
+replacement = (
+    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\n"
+    "{indent}if quick_layouts_binding.is_file():\n"
+    "{indent}    shutil.copyfile(\n"
+    "{indent}        quick_layouts_binding,\n"
+    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\n"
+    "{indent}    )\n"
+    "{indent}else:\n"
+    "{indent}    info('Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel')"
+)
+found = 0
+for root in roots:
+    if not root.is_dir():
+        continue
+    for recipe in root.rglob("__init__.py"):
+        try:
+            source = recipe.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        if "QtQuickLayouts.abi3.so" not in source:
+            continue
+        source, count = copy_pattern.subn(
+            lambda match: replacement.format(indent=match.group("indent")),
+            source,
+        )
+        if "quick_layouts_binding.is_file()" not in source or re.search(
+            r"shutil\.copyfile\(\s*lib_dir\.parent\.parent\s*/\s*f?['\"]QtQuickLayouts\.abi3\.so['\"]",
+            source,
+        ):
+            raise SystemExit(f"Unsafe QtQuickLayouts recipe remains: {recipe}")
+        # Always rewrite the source and clear bytecode so stale same-size/same-
+        # timestamp pyc files cannot restore the old unconditional copy.
+        recipe.write_text(source, encoding="utf-8")
+        for cache_dir in recipe.parent.rglob("__pycache__"):
+            shutil.rmtree(cache_dir, ignore_errors=True)
+        print(f"Verified active QtQuickLayouts recipe (replacements={count}): {recipe}")
+        found += 1
+if not found:
+    raise SystemExit("No QtQuickLayouts recipe found before Android deploy; refusing to build.")
+PATCH_ACTIVE_RECIPES
+
+"$PY" -m py_compile main.py android_backend.py
+"$DEPLOY" --config-file "$APP_DIR/pysidedeploy.spec" \
+  --name Jarvis \
+  --wheel-pyside="$PYSIDE_WHEEL" \
+  --wheel-shiboken="$SHIBOKEN_WHEEL" \
+  --extra-modules=QuickControls2,QuickLayouts,Network \
+  --force \
+  --keep-deployment-files \
+  --verbose
+
+APK="$(find "$APP_DIR" -type f -name '*.apk' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+if [[ -z "$APK" ]]; then
+  APK="$(find "$PROJECT" -maxdepth 6 -type f -name '*.apk' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+fi
+[[ -n "$APK" && -f "$APK" ]] || fail "pyside6-android-deploy completed without an APK. See the deployment log above."
+
+OUT_DIR="$PROJECT/dist/android"
+mkdir -p "$OUT_DIR"
+OUT="$OUT_DIR/Jarvis-Android-arm64-debug.apk"
+cp -f "$APK" "$OUT"
+unzip -t "$OUT" >/dev/null || fail "APK ZIP integrity check failed."
+echo
+echo "[OK] APK ready: $OUT"
+sha256sum "$OUT"
+if command -v adb >/dev/null 2>&1; then
+  echo "Install on a connected device with: adb install -r '$OUT'"
+fi
+ | sort -V | tail -1 || true)"
+fi
+if [[ -z "$STABLE_BUILD_TOOLS" ]]; then
+  echo "No stable Android Build-Tools found; installing 35.0.0 ..."
+  "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;35.0.0"
+  [[ -d "$SDK_ROOT/build-tools/35.0.0" ]] || fail "Android Build-Tools 35.0.0 installation did not complete."
+  STABLE_BUILD_TOOLS="35.0.0"
+fi
+echo "Using stable Android Build-Tools $STABLE_BUILD_TOOLS (preview auto-update disabled)."
+
 # pysidedeploy.spec can contain absolute SDK/NDK paths from another machine.
 # Point deployment at the toolchain provisioned for this runner/user.
 "$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
