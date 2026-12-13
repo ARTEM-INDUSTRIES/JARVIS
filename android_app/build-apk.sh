@@ -112,8 +112,8 @@ MISSING_BUILD_TOOLS=()
 for cmd in "${HOST_BUILD_TOOLS[@]}"; do
   command -v "$cmd" >/dev/null 2>&1 || MISSING_BUILD_TOOLS+=("$cmd")
 done
-if (("${#MISSING_BUILD_TOOLS[@]}" > 0)); then
-  printf 'ERROR: Missing Android host build tools: %s\\n' "${MISSING_BUILD_TOOLS[*]}" >&2
+if ((${#MISSING_BUILD_TOOLS[@]} > 0)); then
+  printf 'ERROR: Missing Android host build tools: %s\n' "${MISSING_BUILD_TOOLS[*]}" >&2
   cat >&2 <<'INSTALL_TOOLS'
 Install the native build prerequisites, then rerun this script:
   Ubuntu/Debian:
