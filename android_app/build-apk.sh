@@ -199,7 +199,16 @@ done
 [[ -n "$SDKMANAGER" ]] || fail "Android sdkmanager not found under $SDK_ROOT."
 STABLE_BUILD_TOOLS=""
 if [[ -d "$SDK_ROOT/build-tools" ]]; then
-  STABLE_BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+
+  STABLE_BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+fi
+if [[ -z "$STABLE_BUILD_TOOLS" ]]; then
+  echo "No stable Android Build-Tools found; installing 35.0.0 ..."
+  "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;35.0.0"
+  [[ -d "$SDK_ROOT/build-tools/35.0.0" ]] || fail "Android Build-Tools 35.0.0 installation did not complete."
+  STABLE_BUILD_TOOLS="35.0.0"
+fi
+echo "Using stable Android Build-Tools $STABLE_BUILD_TOOLS (preview auto-update disabled)."
+
 # Point deployment at the toolchain provisioned for this runner/user.
 "$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
 from configparser import ConfigParser
