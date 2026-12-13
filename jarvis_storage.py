@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import secrets
 import stat
 import tempfile
@@ -146,6 +147,36 @@ class JarvisStorage:
             data=b"", extra_headers={"Content-Type": "application/octet-stream", "x-upsert": "false"},
         )
         return marker
+
+    def upload_bytes(
+        self, bucket: str, object_path: str, content: bytes, *,
+        content_type: str = "application/octet-stream",
+    ) -> str:
+        """Upload in-memory content without creating a local workspace file."""
+        self._require_owner()
+        bucket, object_path = _safe_object_path(bucket), _safe_object_path(object_path)
+        if not isinstance(content, bytes):
+            raise TypeError("Storage content must be bytes.")
+        if len(content) > MAX_OBJECT_BYTES:
+            raise StorageError("Файл превышает лимит 256 МБ.")
+        if not isinstance(content_type, str) or not re.fullmatch(
+            r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+", content_type
+        ):
+            raise ValueError("Недопустимый Content-Type.")
+        self._request(
+            "POST", f"/object/{quote(bucket, safe='')}/{quote(object_path, safe='/')}",
+            data=content,
+            extra_headers={"Content-Type": content_type, "x-upsert": "false"},
+        )
+        return object_path
+
+    def upload_text(self, bucket: str, object_path: str, content: str) -> str:
+        if not isinstance(content, str):
+            raise TypeError("Text content must be a string.")
+        return self.upload_bytes(
+            bucket, object_path, content.encode("utf-8"),
+            content_type="text/plain; charset=utf-8",
+        )
 
     def upload_file(self, bucket: str, object_path: str, local_path: str | Path) -> str:
         self._require_owner()
