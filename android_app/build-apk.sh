@@ -41,6 +41,7 @@ if [[ -n "${VIRTUAL_ENV:-}" && "${JARVIS_ANDROID_REEXEC_FROM_VENV:-0}" != "1" ]]
   exec env -u VIRTUAL_ENV -u VIRTUAL_ENV_PROMPT -u PYTHONHOME -u PYTHONPATH \
     JARVIS_ANDROID_REEXEC_FROM_VENV=1 \
     JARVIS_ANDROID_HOST_PYTHON="${JARVIS_ANDROID_HOST_PYTHON:-$BASE_PYTHON}" \
+    JARVIS_ANDROID_PYTHON="$BASE_PYTHON" \
     PATH="$CLEAN_PATH" \
     bash "$0" "$@"
 fi
@@ -57,6 +58,11 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 command -v "$PY" >/dev/null 2>&1 || fail "Host Python not found: $PY"
 PY="$(command -v "$PY")"
+export JARVIS_ANDROID_HOST_PYTHON="$PY"
+# PEP 668 blocks pip --user on externally managed distro Python installations.
+if "$PY" -c 'import sysconfig; from pathlib import Path; raise SystemExit(0 if (Path(sysconfig.get_path("stdlib")) / "EXTERNALLY-MANAGED").is_file() else 1)' 2>/dev/null; then
+  export PIP_BREAK_SYSTEM_PACKAGES="${PIP_BREAK_SYSTEM_PACKAGES:-1}"
+fi
 PY_VERSION="$("$PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 PY_MAJOR="${PY_VERSION%%.*}"
 PY_MINOR="${PY_VERSION#*.}"
@@ -149,7 +155,7 @@ echo "Provisioning Android SDK and NDK through the Qt helper ..."
 
 # pysidedeploy.spec can contain absolute SDK/NDK paths from another machine.
 # Point deployment at the toolchain provisioned for this runner/user.
-python3 - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
+"$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
 from configparser import ConfigParser
 from pathlib import Path
 import sys
@@ -178,12 +184,13 @@ cat > "$WRAPPER_DIR/buildozer" <<'WRAPPER'
 set -euo pipefail
 SPEC="$PWD/buildozer.spec"
 REAL_BUILDOZER="${JARVIS_REAL_BUILDOZER:-}"
+HOST_PYTHON="${JARVIS_ANDROID_HOST_PYTHON:-python3}"
 if [[ -z "$REAL_BUILDOZER" || ! -x "$REAL_BUILDOZER" ]]; then
   echo "Real Buildozer executable not found: $REAL_BUILDOZER" >&2
   exit 127
 fi
 if [[ -f "$SPEC" ]]; then
-  python3 - "$SPEC" <<'PATCH'
+  "$HOST_PYTHON" - "$SPEC" <<'PATCH'
 from configparser import ConfigParser
 from pathlib import Path
 import sys
@@ -219,7 +226,7 @@ fi
 # python-for-android recipe currently tries to copy that binding unconditionally.
 # Patch both the dynamically generated local recipe and the checked-out p4a
 # recipe. The latter is the recipe that some p4a versions actually import.
-RECIPE_DIR="$(python3 - "$SPEC" <<'GET_RECIPE_DIR'
+RECIPE_DIR="$("$PY" - "$SPEC" <<'GET_RECIPE_DIR'
 from configparser import ConfigParser
 from pathlib import Path
 import sys
@@ -241,7 +248,7 @@ GET_RECIPE_DIR
 }
 echo "Patching the active python-for-android recipe directory: $RECIPE_DIR"
 P4A_RECIPES="$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes"
-python3 - "$RECIPE_DIR" "$P4A_RECIPES" <<'PATCH_RECIPE'
+"$PY" - "$RECIPE_DIR" "$P4A_RECIPES" <<'PATCH_RECIPE'
 from pathlib import Path
 import re
 import sys
@@ -339,7 +346,7 @@ cd "$APP_DIR"
 # pyside6-android-deploy invokes Buildozer as "python -m buildozer", which
 # bypasses the executable wrapper above. Therefore patch and invalidate the
 # recipe cache here, before the deploy tool imports python-for-android recipes.
-python3 - "$APP_DIR/deployment/recipes" "$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" <<'PATCH_ACTIVE_RECIPES'
+"$PY" - "$APP_DIR/deployment/recipes" "$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" <<'PATCH_ACTIVE_RECIPES'
 from pathlib import Path
 import re
 import shutil
@@ -347,20 +354,20 @@ import sys
 
 roots = [Path(arg) for arg in sys.argv[1:]]
 copy_pattern = re.compile(
-    r'''(?m)^(?P<indent>[ \\t]*)shutil\\.copyfile\\(\\s*
-        lib_dir\\.parent\\.parent\\s*/\\s*f?["']QtQuickLayouts\\.abi3\\.so["']\\s*,
-        \\s*Path\\(self\\.ctx\\.get_libs_dir\\(arch\\.arch\\)\\)\\s*/\\s*f?["']QtQuickLayouts\\.abi3\\.so["']
-        \\s*\\)''',
+    r'''(?m)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+        lib_dir\.parent\.parent\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']\s*,
+        \s*Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']
+        \s*\)''',
     re.VERBOSE,
 )
 replacement = (
-    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\\n"
-    "{indent}if quick_layouts_binding.is_file():\\n"
-    "{indent}    shutil.copyfile(\\n"
-    "{indent}        quick_layouts_binding,\\n"
-    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\\n"
-    "{indent}    )\\n"
-    "{indent}else:\\n"
+    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\n"
+    "{indent}if quick_layouts_binding.is_file():\n"
+    "{indent}    shutil.copyfile(\n"
+    "{indent}        quick_layouts_binding,\n"
+    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\n"
+    "{indent}    )\n"
+    "{indent}else:\n"
     "{indent}    info('Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel')"
 )
 found = 0
