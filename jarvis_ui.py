@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QFileDialog
 from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
+from admin_controller import AdminController
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -105,6 +106,7 @@ class JarvisBackend(QObject):
         super().__init__()
         self._cfg = cfg
         self._todo_manager = todo_manager
+        self._admin_controller = AdminController(self)
         self._config_path = Path(config_path).expanduser().resolve()
         self._mood = "sleepy"
         self._caption = "Запускаю локальный интеллект…"
@@ -138,6 +140,10 @@ class JarvisBackend(QObject):
         self.refreshInputDevices()
         self.refreshOutputDevices()
         self.refreshModels()
+
+    @Property(QObject, constant=True)
+    def adminController(self):
+        return self._admin_controller
 
     @Property("QVariantList", notify=todoChanged)
     def todoTasks(self):
