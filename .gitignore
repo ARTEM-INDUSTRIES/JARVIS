@@ -13,3 +13,5 @@ voices/
 .idea/
 *.swp
 .DS_Store
+.env
+.env.*
