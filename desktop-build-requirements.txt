@@ -8,3 +8,4 @@ onnxruntime
 nuitka
 ordered-set
 zstandard
+google-auth>=2.30,<3

@@ -66,7 +66,7 @@ jobs:
       - name: Validate Python and platform adapter
         shell: pwsh
         run: |
-          python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
+          python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py admin_core.py admin_controller.py google_oidc.py
           python -c "from platform_adapter import PLATFORM; print(PLATFORM.system); print(PLATFORM.capabilities())"
           if (!(Test-Path 'ui/qml/Desktop.qml')) { throw 'Desktop QML missing' }
           if (!(Test-Path 'ui/qml/Mobile.qml')) { throw 'Mobile QML missing' }
