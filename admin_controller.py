@@ -55,7 +55,7 @@ class AdminController(QObject):
 
     @Property(bool, notify=statusChanged)
     def googleConfigured(self):
-        return bool(self._google_client_id and self._supabase_url.startswith("https://"))
+        return bool(self._google_client_id and self._supabase_url.startswith("https://") and self._supabase_anon_key)
 
     @Property(bool, notify=statusChanged)
     def authInProgress(self):
@@ -70,8 +70,8 @@ class AdminController(QObject):
         if self._auth_running:
             self._set_status("Вход Google уже выполняется.")
             return
-        if not self._google_client_id or not self._supabase_url.startswith("https://"):
-            self._set_status("Вход заблокирован: настрой Google Client ID и HTTPS SUPABASE_URL.")
+        if not self._google_client_id or not self._supabase_url.startswith("https://") or not self._supabase_anon_key:
+            self._set_status("Вход заблокирован: настрой Google Client ID, HTTPS SUPABASE_URL и публичный SUPABASE_ANON_KEY.")
             return
         self._auth_running = True
         self.statusChanged.emit()
