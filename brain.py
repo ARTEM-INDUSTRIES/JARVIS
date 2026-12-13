@@ -90,6 +90,9 @@ class Brain(threading.Thread):
         self.ui = ui                    # Bridge with mood / caption / speaking signals
         self.set_amp = set_amp
         self.base_dir = Path(base_dir)
+        # AppImage resources are beside this module; the editable config may
+        # live separately under ~/.config/jarvis.
+        self.app_dir = Path(__file__).resolve().parent
         self.commands = CommandManager(self.base_dir)
         self.todo_manager = todo_manager
         self.talk_now = threading.Event()
@@ -110,6 +113,43 @@ class Brain(threading.Thread):
     def path(self, p):
         p = Path(p).expanduser()
         return p if p.is_absolute() else self.base_dir / p
+
+    def resolve_voice_path(self, configured_path):
+        """Resolve Piper voices from user config, AppImage resources or XDG data."""
+        configured = Path(configured_path).expanduser()
+        configured_candidate = self.path(configured)
+        data_home = Path(
+            os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+        ).expanduser()
+        user_voice_dir = data_home / "jarvis" / "voices"
+
+        candidates = [configured_candidate]
+        if configured.is_absolute():
+            # Older user configs may contain an absolute path into ~/.config.
+            # Keep its basename but also search the read-only AppImage payload.
+            candidates.append(self.app_dir / "voices" / configured.name)
+            candidates.append(user_voice_dir / configured.name)
+        else:
+            candidates.append(self.app_dir / configured)
+            if configured.parts and configured.parts[0] == "voices":
+                candidates.append(user_voice_dir / configured.name)
+
+        checked = []
+        for candidate in candidates:
+            candidate = candidate.resolve()
+            if candidate not in checked:
+                checked.append(candidate)
+            if candidate.is_file():
+                return candidate
+
+        voice_name = configured.stem
+        checked_text = ", ".join(str(path) for path in checked)
+        raise FileNotFoundError(
+            f"Piper voice not found: {configured_candidate}. "
+            f"Searched: {checked_text}. "
+            f"Download it with: python3 -m piper.download_voices "
+            f"{voice_name} --download-dir {user_voice_dir}"
+        )
 
     def set_muted(self, muted):
         self.muted = muted
@@ -202,10 +242,14 @@ class Brain(threading.Thread):
         self.stt = WhisperModel(c["stt"]["model"], device=c["stt"]["device"],
                                 compute_type=c["stt"]["compute_type"])
 
-        voice_path = self.path(c["tts"]["voice"])
+        voice_path = self.resolve_voice_path(c["tts"]["voice"])
         log.info("Loading Piper voice %s", voice_path)
-        if not voice_path.exists():
-            raise FileNotFoundError(f"voice not found: {voice_path} (run setup.sh)")
+        voice_config = Path(f"{voice_path}.json")
+        if not voice_config.is_file():
+            raise FileNotFoundError(
+                f"Piper voice metadata not found: {voice_config}. "
+                "The .onnx and .onnx.json files must be kept together."
+            )
         from piper import PiperVoice
         self.voice = PiperVoice.load(str(voice_path))
         self.tts_rate = self.voice.config.sample_rate

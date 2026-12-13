@@ -62,6 +62,37 @@ for f in buddy.py jarvis_ui.py brain.py agent_tools.py platform_adapter.py confi
   [[ -f "$f" ]] || { echo "[ERROR] Missing required file: $f" >&2; exit 2; }
 done
 
+# AppRun uses a per-user config.yaml, but the voice model is a read-only
+# application resource. Download the configured voice before collecting Nuitka
+# data files so every AppImage contains its ONNX model and JSON metadata.
+VOICE_NAME="$("$PY" - <<'PYVOICE'
+from pathlib import Path
+import yaml
+
+config = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
+voice = str(config.get("tts", {}).get("voice") or "").strip()
+if not voice:
+    raise SystemExit("config.yaml does not define tts.voice")
+path = Path(voice).expanduser()
+if path.suffix.lower() != ".onnx":
+    raise SystemExit(f"Expected a Piper .onnx voice path, got: {voice}")
+print(path.stem)
+PYVOICE
+)"
+VOICE_MODEL="$ROOT/voices/$VOICE_NAME.onnx"
+VOICE_CONFIG="$VOICE_MODEL.json"
+if [[ ! -s "$VOICE_MODEL" || ! -s "$VOICE_CONFIG" ]]; then
+  echo "[BUILD] Downloading configured Piper voice: $VOICE_NAME"
+  mkdir -p "$ROOT/voices"
+  "$PY" -m piper.download_voices "$VOICE_NAME" --download-dir "$ROOT/voices"
+fi
+[[ -s "$VOICE_MODEL" && -s "$VOICE_CONFIG" ]] || {
+  echo "[ERROR] Piper voice download did not produce both files:" >&2
+  echo "        $VOICE_MODEL" >&2
+  echo "        $VOICE_CONFIG" >&2
+  exit 2
+}
+
 if [[ ! -f pysidedeploy.spec ]]; then
   "$DEPLOY" buddy.py --init
 fi
