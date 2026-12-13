@@ -118,23 +118,51 @@ mkdir -p "$WHEEL_DIR"
 PYSIDE_WHEEL="$WHEEL_DIR/pyside6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
 SHIBOKEN_WHEEL="$WHEEL_DIR/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
 BASE="https://download.qt.io/official_releases/QtForPython"
+# Official Qt mirror selected by Qt's mirror directory. Keep the official
+# origin first, then fall back to the Finnish mirror if download.qt.io is
+# unreachable from the build host.
+MIRROR_BASE="https://mirror.download.org/qtproject/official_releases/QtForPython"
 PYSIDE_SHA="c6bc0410f327d26508e5ed906ae73b5d0bd665824237a79e7e83eff9da20dae5"
 SHIBOKEN_SHA="4ebb902c62b73b24785f250b307130061b33af685c461a9c087f170af1c29fce"
 
 fetch_verify() {
-  local url="$1" out="$2" expected="$3" actual
-  if [[ ! -s "$out" ]] || [[ "$(sha256sum "$out" | awk '{print $1}')" != "$expected" ]]; then
-    rm -f "$out" "$out.tmp"
-    echo "Downloading $(basename "$out") ..."
-    curl --fail --location --retry 3 --connect-timeout 20 --output "$out.tmp" "$url"
-    mv "$out.tmp" "$out"
+  local relative_path="$1" out="$2" expected="$3" actual url base downloaded=0
+  if [[ -s "$out" ]]; then
+    actual="$(sha256sum "$out" | awk '{print $1}')"
+    if [[ "$actual" == "$expected" ]]; then
+      echo "Using cached and verified $(basename "$out")"
+      return 0
+    fi
+    echo "Cached file failed SHA-256; removing: $out" >&2
+    rm -f "$out"
   fi
-  actual="$(sha256sum "$out" | awk '{print $1}')"
-  [[ "$actual" == "$expected" ]] || fail "SHA-256 mismatch for $(basename "$out")."
+
+  rm -f "$out.tmp"
+  for base in "$BASE" "$MIRROR_BASE"; do
+    url="$base/$relative_path"
+    echo "Downloading $(basename "$out") from $url ..."
+    if curl --fail --location --silent --show-error \
+        --retry 3 --retry-all-errors --connect-timeout 20 \
+        --output "$out.tmp" "$url"; then
+      actual="$(sha256sum "$out.tmp" | awk '{print $1}')"
+      if [[ "$actual" == "$expected" ]]; then
+        mv "$out.tmp" "$out"
+        downloaded=1
+        break
+      fi
+      echo "SHA-256 mismatch from $url; trying next source." >&2
+      rm -f "$out.tmp"
+    else
+      echo "Download failed from $url; trying next source." >&2
+      rm -f "$out.tmp"
+    fi
+  done
+
+  [[ "$downloaded" -eq 1 ]] || fail "Could not download a verified $(basename "$out") from the official Qt origin or configured mirror."
   echo "SHA-256 OK: $(basename "$out")"
 }
-fetch_verify "$BASE/pyside6/$(basename "$PYSIDE_WHEEL")" "$PYSIDE_WHEEL" "$PYSIDE_SHA"
-fetch_verify "$BASE/shiboken6/$(basename "$SHIBOKEN_WHEEL")" "$SHIBOKEN_WHEEL" "$SHIBOKEN_SHA"
+fetch_verify "pyside6/$(basename "$PYSIDE_WHEEL")" "$PYSIDE_WHEEL" "$PYSIDE_SHA"
+fetch_verify "shiboken6/$(basename "$SHIBOKEN_WHEEL")" "$SHIBOKEN_WHEEL" "$SHIBOKEN_SHA"
 
 # Qt's official helper provisions the SDK and NDK r28c into ~/.pyside6-android-deploy.
 # It is safe to rerun: previously downloaded packages are reused.
