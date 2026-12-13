@@ -15,7 +15,7 @@ class AdminController(QObject):
     roleChanged = Signal()
     statusChanged = Signal()
     # success, verified subject, server role, safe status text
-    authFinished = Signal(bool, str, str, str)
+    authFinished = Signal(bool, str, str, str, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -118,12 +118,12 @@ class AdminController(QObject):
             # Only identity metadata and expiry cross the Qt signal. The ID token
             # remains an ephemeral local variable and is never persisted.
             display_name = payload.get("name") if isinstance(payload.get("name"), str) else ""
-            self.authFinished.emit(True, identity.subject, role, display_name)
+            self.authFinished.emit(True, identity.subject, role, display_name, expires_at)
         except Exception as exc:
-            self.authFinished.emit(False, "", AdminRole.USER.value, str(exc))
+            self.authFinished.emit(False, "", AdminRole.USER.value, str(exc), 0)
 
-    @Slot(bool, str, str, str)
-    def _on_auth_finished(self, success, subject, role, details):
+    @Slot(bool, str, str, str, int)
+    def _on_auth_finished(self, success, subject, role, details, expires_at):
         self._auth_running = False
         self.statusChanged.emit()
         if not success:
@@ -138,9 +138,9 @@ class AdminController(QObject):
         self._server_role = AdminRole(role)
         self._subject = str(subject)
         self._identity_name = str(details or "")
-        # Server response expiry was validated in the worker; ID tokens are
-        # deliberately not retained. Re-authentication is required on expiry.
-        self._identity_expires_at = int(time.time()) + 300
+        # ID tokens are deliberately not retained. Re-authentication is required
+        # when the verified Google token expires.
+        self._identity_expires_at = int(expires_at)
         self._audit.record(
             "server_identity_check",
             "owner" if self._server_role == AdminRole.OWNER else "user",
