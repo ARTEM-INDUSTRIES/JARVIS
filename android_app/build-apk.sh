@@ -354,20 +354,20 @@ import sys
 
 roots = [Path(arg) for arg in sys.argv[1:]]
 copy_pattern = re.compile(
-    r'''(?m)^(?P<indent>[ \\t]*)shutil\\.copyfile\\(\\s*
-        lib_dir\\.parent\\.parent\\s*/\\s*f?["']QtQuickLayouts\\.abi3\\.so["']\\s*,
-        \\s*Path\\(self\\.ctx\\.get_libs_dir\\(arch\\.arch\\)\\)\\s*/\\s*f?["']QtQuickLayouts\\.abi3\\.so["']
-        \\s*\\)''',
+    r'''(?m)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+        lib_dir\.parent\.parent\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']\s*,
+        \s*Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']QtQuickLayouts\.abi3\.so["']
+        \s*\)''',
     re.VERBOSE,
 )
 replacement = (
-    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\\n"
-    "{indent}if quick_layouts_binding.is_file():\\n"
-    "{indent}    shutil.copyfile(\\n"
-    "{indent}        quick_layouts_binding,\\n"
-    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\\n"
-    "{indent}    )\\n"
-    "{indent}else:\\n"
+    "{indent}quick_layouts_binding = lib_dir.parent.parent / 'QtQuickLayouts.abi3.so'\n"
+    "{indent}if quick_layouts_binding.is_file():\n"
+    "{indent}    shutil.copyfile(\n"
+    "{indent}        quick_layouts_binding,\n"
+    "{indent}        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\n"
+    "{indent}    )\n"
+    "{indent}else:\n"
     "{indent}    info('Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel')"
 )
 found = 0
