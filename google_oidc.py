@@ -8,6 +8,7 @@ the request's state and nonce before accepting the identity.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import secrets
 
 from google.auth.transport.requests import Request
 from google.oauth2 import id_token
@@ -31,7 +32,7 @@ class GoogleIdentity:
     name: str | None
 
 
-def verify_google_id_token(token: str, client_id: str) -> GoogleIdentity:
+def verify_google_id_token(token: str, client_id: str, *, expected_nonce: str | None = None) -> GoogleIdentity:
     """Verify a Google ID token and return its stable OIDC subject."""
     if not isinstance(token, str) or not token.strip():
         raise GoogleOIDCError("Missing Google ID token.")
@@ -46,6 +47,10 @@ def verify_google_id_token(token: str, client_id: str) -> GoogleIdentity:
 
     if claims.get("iss") not in GOOGLE_ISSUERS:
         raise GoogleOIDCError("Unexpected Google token issuer.")
+    if expected_nonce is not None and not secrets.compare_digest(
+        str(claims.get("nonce", "")), str(expected_nonce)
+    ):
+        raise GoogleOIDCError("Google ID token nonce does not match the authorization request.")
     subject = claims.get("sub")
     if not isinstance(subject, str) or not subject.strip():
         raise GoogleOIDCError("Google token has no stable subject.")
