@@ -73,10 +73,25 @@ def authenticate_google(client_id, timeout=180):
         },
         timeout=20,
     )
-    response.raise_for_status()
-    token = response.json().get("id_token")
+    try:
+        token_response = response.json()
+    except ValueError:
+        token_response = {}
+
+    if not response.ok:
+        # Surface Google's OAuth diagnostic fields, never token values.
+        error_code = token_response.get("error")
+        error_description = token_response.get("error_description")
+        if error_code:
+            details = f"Google token exchange failed ({response.status_code}, {error_code})"
+            if error_description:
+                details += f": {error_description}"
+        else:
+            details = f"Google token exchange failed (HTTP {response.status_code})."
+        raise GoogleOIDCError(details)
+
+    token = token_response.get("id_token")
     if not token:
         raise GoogleOIDCError("Google не вернул ID token.")
 
     return verify_google_id_token(token, client_id, expected_nonce=nonce)
-
