@@ -132,7 +132,7 @@ class Brain(threading.Thread):
         else:
             candidates.append(self.app_dir / configured)
             if configured.parts and configured.parts[0] == "voices":
-                candidates.append(user_voice_dir / configured)
+                candidates.append(user_voice_dir / configured.name)
 
         checked = []
         for candidate in candidates:
