@@ -249,18 +249,28 @@ class AdminController(QObject):
     @Slot()
     def logout(self):
         self._renewal_timer.stop()
+        deletion_error = None
         try:
             self._delete_refresh_token()
         except RuntimeError as exc:
-            self._set_status(str(exc))
-            return
+            deletion_error = str(exc)
+
+        # Always clear the in-memory OWNER session, even if the OS credential
+        # store is temporarily unavailable. Warn that the saved credential
+        # could not be removed so the user can retry logout after Keyring recovers.
         self._server_role = AdminRole.USER
         self._subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         self._audit.record("logout", "success", role=AdminRole.USER)
         self.roleChanged.emit()
-        self._set_status("Сеанс Google завершён. Для следующего входа потребуется авторизация.")
+        if deletion_error:
+            self._set_status(
+                "Локальный сеанс завершён, но сохранённый Google-токен не удалось удалить: "
+                + deletion_error
+            )
+        else:
+            self._set_status("Сеанс Google завершён. Для следующего входа потребуется авторизация.")
 
     def _set_status(self, value):
         self._status = str(value)
