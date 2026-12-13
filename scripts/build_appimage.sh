@@ -23,12 +23,39 @@ DEPLOY="$(command -v pyside6-deploy || true)"
   exit 2
 }
 
-"$PY" - <<'PYCHECK'
+DEPLOY="$DEPLOY" "$PY" - <<'PYCHECK'
+import os
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
 try:
     import PySide6
     from PySide6.QtSvg import QSvgRenderer
 except Exception as exc:
     raise SystemExit(f"PySide6 (including QtSvg) is unavailable: {exc}")
+
+# Console scripts normally carry an absolute Python shebang. Catch the common
+# case where PATH points to a pyside6-deploy from a different environment.
+deploy = Path(os.environ["DEPLOY"])
+try:
+    first_line = deploy.open(encoding="utf-8").readline().strip()
+except OSError as exc:
+    raise SystemExit(f"Cannot inspect pyside6-deploy launcher: {exc}")
+if first_line.startswith("#!"):
+    command = shlex.split(first_line[2:])
+    if command:
+        interpreter = command[0]
+        if Path(interpreter).name == "env" and len(command) > 1:
+            interpreter = shutil.which(command[1]) or command[1]
+        if Path(interpreter).name.startswith("python"):
+            if Path(interpreter).resolve() != Path(sys.executable).resolve():
+                raise SystemExit(
+                    "pyside6-deploy belongs to a different Python environment. "
+                    f"Selected Python: {sys.executable}; deploy shebang: {first_line}. "
+                    "Activate the matching environment or set PATH/PYTHON consistently."
+                )
 PYCHECK
 
 for f in buddy.py jarvis_ui.py brain.py agent_tools.py platform_adapter.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml; do
