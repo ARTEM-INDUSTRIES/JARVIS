@@ -10,18 +10,31 @@ if [[ -f /etc/arch-release ]]; then
   export PIP_BREAK_SYSTEM_PACKAGES="${PIP_BREAK_SYSTEM_PACKAGES:-1}"
 fi
 
-if [[ -n "${VIRTUAL_ENV:-}" && "${JARVIS_ANDROID_REEXEC_FROM_VENV:-0}" != "1" ]]; then
+VENV_PYTHON=""
+VENV_BIN=""
+
+# Prefer VIRTUAL_ENV when exported. Also detect an active venv from the
+# interpreter itself: shell prompts can show (.venv) even when VIRTUAL_ENV
+# was not exported to child processes.
+if [[ -n "${VIRTUAL_ENV:-}" ]]; then
   VENV_BIN="${VIRTUAL_ENV%/}/bin"
   VENV_PYTHON="$VENV_BIN/python"
   [[ -x "$VENV_PYTHON" ]] || VENV_PYTHON="$VENV_BIN/python3"
-  [[ -x "$VENV_PYTHON" ]] || {
-    echo "ERROR: Cannot find Python inside active virtualenv: $VIRTUAL_ENV" >&2
-    exit 1
-  }
+else
+  for candidate in "$(command -v python 2>/dev/null || true)" "$(command -v python3 2>/dev/null || true)"; do
+    [[ -n "$candidate" && -x "$candidate" ]] || continue
+    if "$candidate" -c 'import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
+      VENV_PYTHON="$candidate"
+      VENV_BIN="$(dirname "$candidate")"
+      break
+    fi
+  done
+fi
 
+if [[ -n "$VENV_PYTHON" && -x "$VENV_PYTHON" && "${JARVIS_ANDROID_REEXEC_FROM_VENV:-0}" != "1" ]]; then
   BASE_PYTHON="$("$VENV_PYTHON" -c 'import sys; print(sys._base_executable)')"
   [[ -x "$BASE_PYTHON" ]] || {
-    echo "ERROR: Cannot resolve the base Python for virtualenv: $VIRTUAL_ENV" >&2
+    echo "ERROR: Cannot resolve the base Python for active virtualenv ($VENV_PYTHON)." >&2
     exit 1
   }
 
