@@ -114,7 +114,7 @@ Use chunked/streaming authenticated encryption for large files rather than loadi
 ## 7. Storage and audit
 
 - Store local application state in the OS user's application-data directory, outside the Git checkout.
-- Use the operating system credential store/keyring for OAuth refresh tokens or other device secrets where available.
+- Do not persist Google OAuth tokens on the desktop. Use short-lived in-memory ID tokens for server verification; the user signs in interactively again when the session expires.
 - Store only the minimum owner metadata needed for verification.
 - Keep an append-only, privacy-conscious audit log of admin actions (action, timestamp, outcome, object identifier); never include secret contents or passwords.
 - Do not store encrypted files, face data, OAuth tokens, or local databases in the Git repository.
