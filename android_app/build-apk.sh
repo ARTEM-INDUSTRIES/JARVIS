@@ -199,7 +199,7 @@ done
 [[ -n "$SDKMANAGER" ]] || fail "Android sdkmanager not found under $SDK_ROOT."
 STABLE_BUILD_TOOLS=""
 if [[ -d "$SDK_ROOT/build-tools" ]]; then
-  STABLE_BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+
+  STABLE_BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+
 # Point deployment at the toolchain provisioned for this runner/user.
 "$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
 from configparser import ConfigParser
