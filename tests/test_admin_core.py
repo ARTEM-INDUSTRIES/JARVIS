@@ -102,11 +102,10 @@ class AdminAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "audit.jsonl"
             log = AdminAuditLog(path)
-            log.record("action
-forged", "success", role=AdminRole.USER)
+            log.record("action\nforged", "success", role=AdminRole.USER)
             event = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(event["action"], "action forged")
-            self.assertNotIn("\\n", event["action"])
+            self.assertNotIn("\n", event["action"])
             with self.assertRaises(ValueError):
                 log.record("x" * 81, "success", role=AdminRole.USER)
 
