@@ -8,13 +8,13 @@ REPORT="$ROOT/ci-report.txt"
 pass() { printf '[PASS] %s\n' "$1" | tee -a "$REPORT"; }
 fail() { printf '[FAIL] %s\n' "$1" | tee -a "$REPORT" >&2; exit 1; }
 
-required=(buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py admin_core.py admin_controller.py google_oidc.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml ui/qml/Holographic.qml)
+required=(buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py admin_core.py admin_controller.py google_oidc.py google_oauth_flow.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml ui/qml/Holographic.qml)
 for file in "${required[@]}"; do
   [[ -f "$file" ]] || fail "Missing project file: $file"
 done
 pass 'Project source tree'
 
-python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py admin_core.py admin_controller.py google_oidc.py || fail 'Python syntax'
+python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py admin_core.py admin_controller.py google_oidc.py google_oauth_flow.py || fail 'Python syntax'
 pass 'Python syntax'
 
 if [[ -d tests ]]; then

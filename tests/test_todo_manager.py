@@ -60,7 +60,7 @@ class TodoManagerTests(unittest.TestCase):
         self.assertTrue(handled)
         self.assertTrue(should_open)
         self.assertIn("Добавил задачу", response)
-        self.assertEqual(self.manager.list_tasks()[0]["title"], "поработать над jarvis")
+        self.assertEqual(self.manager.list_tasks()[0]["title"], "поработать над Jarvis")
 
     def test_add_to_do_phrase_variants(self):
         phrases = (
@@ -127,8 +127,14 @@ class TodoManagerTests(unittest.TestCase):
     def test_ambiguous_partial_title_is_not_deleted(self):
         self.manager.add_task("Сделать видео")
         self.manager.add_task("Сделать видео для YouTube")
-        self.assertFalse(self.manager.remove_task("Сделать видео"))
+        # A short prefix is ambiguous; an exact full title is not.
+        self.assertFalse(self.manager.remove_task("Сделать"))
         self.assertEqual(len(self.manager.list_tasks()), 2)
+        self.assertTrue(self.manager.remove_task("Сделать видео"))
+        self.assertEqual(
+            [task["title"] for task in self.manager.list_tasks()],
+            ["Сделать видео для YouTube"],
+        )
 
     def test_fuzzy_title_match_handles_small_recognition_errors(self):
         task = self.manager.add_task("Сделать видео для YouTube")

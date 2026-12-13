@@ -639,8 +639,8 @@ def launch_qml(app, cfg, args):
     )
     tray.show()
 
-    # Verify the Google identity with the trusted server on every app launch.
-    # Missing configuration leaves the controller in USER/fail-closed state.
+    # Restore a saved Google session silently via OS Keyring, then verify the
+    # fresh ID token and OWNER/USER role with the trusted server. First run uses OAuth.
     if backend._admin_controller.googleConfigured:
         QTimer.singleShot(1200, backend._admin_controller.beginGoogleSignIn)
 
