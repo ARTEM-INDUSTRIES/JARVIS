@@ -1,23 +1,31 @@
 """Qt-facing controller; OWNER is assigned only by Supabase Edge Function."""
-from pathlib import Path
+import hashlib
 import os
+from pathlib import Path
 import threading
 import time
 
+import keyring
 import requests
 from PySide6.QtCore import QObject, Property, Signal, Slot
-from PySide6.QtGui import QGuiApplication
 
 from admin_core import AdminAuditLog, AdminRole
-from google_oauth_flow import authenticate_google
+from google_oauth_flow import (
+    GoogleOAuthError,
+    authenticate_google,
+    refresh_google_id_token,
+)
+
+
+KEYRING_SERVICE = "jarvis.desktop.google.oauth"
+KEYRING_ACCOUNT_PREFIX = "refresh-token:"
 
 
 class AdminController(QObject):
     roleChanged = Signal()
     statusChanged = Signal()
-    # success, verified subject, server role, safe status text
+    # success, verified subject, server role, safe status text, expiry
     authFinished = Signal(bool, str, str, str, int)
-    subjectReady = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -35,7 +43,6 @@ class AdminController(QObject):
         self._auth_thread = None
         self._server_role = AdminRole.USER
         self._subject = ""
-        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         if not self._google_client_id:
@@ -43,9 +50,8 @@ class AdminController(QObject):
         elif not self._supabase_url.startswith("https://"):
             self._status = "Не задан HTTPS SUPABASE_URL. Серверная проверка отключена."
         else:
-            self._status = "Готов к серверной проверке Google. Административный доступ закрыт до проверки."
+            self._status = "Google готов к защищённой серверной проверке."
         self.authFinished.connect(self._on_auth_finished)
-        self.subjectReady.connect(self._on_google_subject_ready)
 
     @Property(str, notify=roleChanged)
     def role(self):
@@ -57,9 +63,17 @@ class AdminController(QObject):
     def isOwner(self):
         return self.role == AdminRole.OWNER.value
 
+    @Property(bool, notify=roleChanged)
+    def isAuthenticated(self):
+        return self._identity_expires_at > int(time.time())
+
     @Property(bool, notify=statusChanged)
     def googleConfigured(self):
-        return bool(self._google_client_id and self._supabase_url.startswith("https://") and self._supabase_anon_key)
+        return bool(
+            self._google_client_id
+            and self._supabase_url.startswith("https://")
+            and self._supabase_anon_key
+        )
 
     @Property(bool, notify=statusChanged)
     def authInProgress(self):
@@ -69,38 +83,82 @@ class AdminController(QObject):
     def status(self):
         return self._status
 
-    @Property(str, notify=statusChanged)
-    def googleSubject(self):
-        """Locally verified Google OIDC subject for Supabase owner setup."""
-        return self._google_subject
+    def _keyring_account(self):
+        digest = hashlib.sha256(self._google_client_id.encode("utf-8")).hexdigest()
+        return KEYRING_ACCOUNT_PREFIX + digest
+
+    def _load_refresh_token(self):
+        try:
+            return keyring.get_password(KEYRING_SERVICE, self._keyring_account())
+        except Exception as exc:
+            raise RuntimeError(
+                "Системное хранилище паролей недоступно. Проверь Keyring/Secret Service."
+            ) from exc
+
+    def _save_refresh_token(self, token):
+        if not isinstance(token, str) or not token.strip():
+            raise RuntimeError("Google не выдал refresh token для сохранения сеанса.")
+        try:
+            account = self._keyring_account()
+            keyring.set_password(KEYRING_SERVICE, account, token.strip())
+            stored = keyring.get_password(KEYRING_SERVICE, account)
+            if stored != token.strip():
+                raise RuntimeError("Системное хранилище не подтвердило сохранение токена.")
+        except Exception as exc:
+            raise RuntimeError(
+                "Не удалось безопасно сохранить Google-сеанс в системном Keyring."
+            ) from exc
+
+    def _delete_refresh_token(self):
+        try:
+            account = self._keyring_account()
+            if keyring.get_password(KEYRING_SERVICE, account):
+                keyring.delete_password(KEYRING_SERVICE, account)
+        except Exception as exc:
+            raise RuntimeError(
+                "Не удалось удалить сохранённый Google-сеанс из системного Keyring."
+            ) from exc
 
     @Slot()
     def beginGoogleSignIn(self):
+        """Restore the saved session silently, or perform the one-time browser sign-in."""
         if self._auth_running:
-            self._set_status("Вход Google уже выполняется.")
+            self._set_status("Проверка Google уже выполняется.")
             return
-        if not self._google_client_id or not self._supabase_url.startswith("https://") or not self._supabase_anon_key:
-            self._set_status("Вход заблокирован: настрой Google Client ID, HTTPS SUPABASE_URL и публичный SUPABASE_ANON_KEY.")
+        if not self.googleConfigured:
+            self._set_status(
+                "Вход заблокирован: проверь Google Client ID, HTTPS SUPABASE_URL и публичный SUPABASE_ANON_KEY."
+            )
             return
-        self._google_subject = ""
         self._auth_running = True
         self.statusChanged.emit()
-        self._set_status("Открываю Google. После входа сервер проверит личность и роль…")
+        self._set_status("Проверяю сохранённую Google-сессию…")
         self._auth_thread = threading.Thread(
-            target=self._run_google_auth, name="JarvisServerIdentity", daemon=True
+            target=self._run_google_auth,
+            name="JarvisServerIdentity",
+            daemon=True,
         )
         self._auth_thread.start()
 
     def _run_google_auth(self):
         try:
-            identity, id_token = authenticate_google(
-                self._google_client_id,
-                client_secret=self._google_client_secret or None,
-                return_token=True,
-            )
-            # This stable subject is safe to show locally for first-time owner setup.
-            # It is never accepted from the UI as proof of identity or sent as authority.
-            self.subjectReady.emit(identity.subject)
+            refresh_token = self._load_refresh_token()
+            if refresh_token:
+                identity, id_token = refresh_google_id_token(
+                    self._google_client_id,
+                    refresh_token,
+                    client_secret=self._google_client_secret or None,
+                )
+            else:
+                identity, id_token, refresh_token = authenticate_google(
+                    self._google_client_id,
+                    client_secret=self._google_client_secret or None,
+                    return_credentials=True,
+                )
+                # Only the long-lived refresh token is persisted, and only in OS Keyring.
+                # ID tokens remain transient and are sent directly to the trusted server.
+                self._save_refresh_token(refresh_token)
+
             headers = {"Authorization": "Bearer " + id_token}
             if self._supabase_anon_key:
                 headers["apikey"] = self._supabase_anon_key
@@ -120,6 +178,7 @@ class AdminController(QObject):
                     "Серверная проверка личности не пройдена"
                     + (": " + str(error) if error else f" (HTTP {response.status_code})")
                 )
+
             role = payload.get("role")
             if role not in (AdminRole.OWNER.value, AdminRole.USER.value):
                 raise RuntimeError("Сервер вернул недопустимую роль.")
@@ -128,10 +187,19 @@ class AdminController(QObject):
             expires_at = int(payload.get("expires_at") or 0)
             if expires_at <= int(time.time()):
                 raise RuntimeError("Серверная сессия уже истекла.")
-            # Only identity metadata and expiry cross the Qt signal. The ID token
-            # remains an ephemeral local variable and is never persisted.
+
             display_name = payload.get("name") if isinstance(payload.get("name"), str) else ""
             self.authFinished.emit(True, identity.subject, role, display_name, expires_at)
+        except GoogleOAuthError as exc:
+            if exc.error_code in ("invalid_grant", "invalid_rapt"):
+                try:
+                    self._delete_refresh_token()
+                except Exception:
+                    pass
+                message = "Сохранённая Google-сессия истекла или отозвана. Нажми «Войти через Google» для повторного входа."
+            else:
+                message = str(exc)
+            self.authFinished.emit(False, "", AdminRole.USER.value, message, 0)
         except Exception as exc:
             self.authFinished.emit(False, "", AdminRole.USER.value, str(exc), 0)
 
@@ -151,8 +219,6 @@ class AdminController(QObject):
         self._server_role = AdminRole(role)
         self._subject = str(subject)
         self._identity_name = str(details or "")
-        # ID tokens are deliberately not retained. Re-authentication is required
-        # when the verified Google token expires.
         self._identity_expires_at = int(expires_at)
         self._audit.record(
             "server_identity_check",
@@ -165,29 +231,20 @@ class AdminController(QObject):
         else:
             self._set_status("Добро пожаловать! Личность подтверждена сервером. Роль USER.")
 
-    @Slot(str)
-    def _on_google_subject_ready(self, subject):
-        self._google_subject = str(subject or "")
-        self.statusChanged.emit()
-
-    @Slot()
-    def copyGoogleSubject(self):
-        if not self._google_subject:
-            self._set_status("Сначала войди через Google, чтобы получить свой Google subject.")
-            return
-        QGuiApplication.clipboard().setText(self._google_subject)
-        self._set_status("Google subject скопирован. Добавь его в JARVIS_OWNER_GOOGLE_SUB в секретах Supabase.")
-
     @Slot()
     def logout(self):
+        try:
+            self._delete_refresh_token()
+        except RuntimeError as exc:
+            self._set_status(str(exc))
+            return
         self._server_role = AdminRole.USER
         self._subject = ""
-        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         self._audit.record("logout", "success", role=AdminRole.USER)
         self.roleChanged.emit()
-        self._set_status("Сеанс завершён. Привилегированный доступ заблокирован.")
+        self._set_status("Сеанс Google завершён. Для следующего входа потребуется авторизация.")
 
     def _set_status(self, value):
         self._status = str(value)
