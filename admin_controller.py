@@ -6,6 +6,7 @@ import time
 
 import requests
 from PySide6.QtCore import QObject, Property, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from admin_core import AdminAuditLog, AdminRole
 from google_oauth_flow import authenticate_google
@@ -16,6 +17,7 @@ class AdminController(QObject):
     statusChanged = Signal()
     # success, verified subject, server role, safe status text
     authFinished = Signal(bool, str, str, str, int)
+    subjectReady = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -33,6 +35,7 @@ class AdminController(QObject):
         self._auth_thread = None
         self._server_role = AdminRole.USER
         self._subject = ""
+        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         if not self._google_client_id:
@@ -42,6 +45,7 @@ class AdminController(QObject):
         else:
             self._status = "Готов к серверной проверке Google. Административный доступ закрыт до проверки."
         self.authFinished.connect(self._on_auth_finished)
+        self.subjectReady.connect(self._on_google_subject_ready)
 
     @Property(str, notify=roleChanged)
     def role(self):
@@ -65,6 +69,11 @@ class AdminController(QObject):
     def status(self):
         return self._status
 
+    @Property(str, notify=statusChanged)
+    def googleSubject(self):
+        """Locally verified Google OIDC subject for Supabase owner setup."""
+        return self._google_subject
+
     @Slot()
     def beginGoogleSignIn(self):
         if self._auth_running:
@@ -73,6 +82,7 @@ class AdminController(QObject):
         if not self._google_client_id or not self._supabase_url.startswith("https://") or not self._supabase_anon_key:
             self._set_status("Вход заблокирован: настрой Google Client ID, HTTPS SUPABASE_URL и публичный SUPABASE_ANON_KEY.")
             return
+        self._google_subject = ""
         self._auth_running = True
         self.statusChanged.emit()
         self._set_status("Открываю Google. После входа сервер проверит личность и роль…")
@@ -88,6 +98,9 @@ class AdminController(QObject):
                 client_secret=self._google_client_secret or None,
                 return_token=True,
             )
+            # This stable subject is safe to show locally for first-time owner setup.
+            # It is never accepted from the UI as proof of identity or sent as authority.
+            self.subjectReady.emit(identity.subject)
             headers = {"Authorization": "Bearer " + id_token}
             if self._supabase_anon_key:
                 headers["apikey"] = self._supabase_anon_key
@@ -152,10 +165,24 @@ class AdminController(QObject):
         else:
             self._set_status("Добро пожаловать! Личность подтверждена сервером. Роль USER.")
 
+    @Slot(str)
+    def _on_google_subject_ready(self, subject):
+        self._google_subject = str(subject or "")
+        self.statusChanged.emit()
+
+    @Slot()
+    def copyGoogleSubject(self):
+        if not self._google_subject:
+            self._set_status("Сначала войди через Google, чтобы получить свой Google subject.")
+            return
+        QGuiApplication.clipboard().setText(self._google_subject)
+        self._set_status("Google subject скопирован. Добавь его в JARVIS_OWNER_GOOGLE_SUB в секретах Supabase.")
+
     @Slot()
     def logout(self):
         self._server_role = AdminRole.USER
         self._subject = ""
+        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         self._audit.record("logout", "success", role=AdminRole.USER)
