@@ -1,35 +1,21 @@
-"""Qt-facing Admin Mode controller with fail-closed Google authentication."""
+"""Qt-facing controller; OWNER is assigned only by Supabase Edge Function."""
 from pathlib import Path
 import os
 import threading
+import time
 
+import requests
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
-from admin_core import AdminAccessDenied, AdminAuditLog, AdminRole, AdminSessionManager
+from admin_core import AdminAuditLog, AdminRole
 from google_oauth_flow import authenticate_google
-
-
-KEYRING_SERVICE = "JARVIS.AdminMode"
-KEYRING_ACCOUNT = "owner-google-sub"
-
-
-def _secure_keyring():
-    import keyring
-    backend = keyring.get_keyring()
-    module = type(backend).__module__
-    if not module.startswith("keyring.backends.") or any(
-        blocked in module.lower() for blocked in ("fail", "keyrings.alt")
-    ):
-        raise RuntimeError("Не найдено системное защищённое хранилище учётных данных.")
-    if getattr(backend, "priority", 0) <= 0:
-        raise RuntimeError("Системное хранилище учётных данных недоступно.")
-    return keyring
 
 
 class AdminController(QObject):
     roleChanged = Signal()
     statusChanged = Signal()
-    authFinished = Signal(bool, str, str)
+    # success, verified subject, server role, safe status text
+    authFinished = Signal(bool, str, str, str, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -38,41 +24,38 @@ class AdminController(QObject):
         )
         self._google_client_id = os.environ.get("JARVIS_GOOGLE_CLIENT_ID", "").strip()
         self._google_client_secret = os.environ.get("JARVIS_GOOGLE_CLIENT_SECRET", "").strip()
+        self._supabase_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+        self._supabase_anon_key = (
+            os.environ.get("SUPABASE_ANON_KEY", "").strip()
+            or os.environ.get("SUPABASE_KEY", "").strip()
+        )
         self._auth_running = False
         self._auth_thread = None
-        self._owner_store_error = ""
-        self._keyring = None
-        owner_subject = None
-        try:
-            self._keyring = _secure_keyring()
-            owner_subject = self._keyring.get_password(KEYRING_SERVICE, KEYRING_ACCOUNT)
-        except Exception as exc:
-            self._owner_store_error = str(exc)
-        self._sessions = AdminSessionManager(owner_subject=owner_subject)
-        if self._owner_store_error:
-            self._status = "Защищённое хранилище недоступно: " + self._owner_store_error
-        elif not self._google_client_id:
-            self._status = "Добавь JARVIS_GOOGLE_CLIENT_ID в окружение JARVIS."
-        elif owner_subject:
-            self._status = "Google OAuth настроен. Войди в аккаунт владельца."
+        self._server_role = AdminRole.USER
+        self._subject = ""
+        self._identity_name = ""
+        self._identity_expires_at = 0
+        if not self._google_client_id:
+            self._status = "Не задан JARVIS_GOOGLE_CLIENT_ID."
+        elif not self._supabase_url.startswith("https://"):
+            self._status = "Не задан HTTPS SUPABASE_URL. Серверная проверка отключена."
         else:
-            self._status = (
-                "Первичная настройка: первый успешно подтверждённый Google-аккаунт "
-                "будет закреплён как владелец этого компьютера."
-            )
+            self._status = "Готов к серверной проверке Google. Административный доступ закрыт до проверки."
         self.authFinished.connect(self._on_auth_finished)
 
     @Property(str, notify=roleChanged)
     def role(self):
-        return self._sessions.role.value
+        if self._identity_expires_at <= int(time.time()):
+            return AdminRole.USER.value
+        return self._server_role.value
 
     @Property(bool, notify=roleChanged)
     def isOwner(self):
-        return self._sessions.is_owner_session_valid()
+        return self.role == AdminRole.OWNER.value
 
     @Property(bool, notify=statusChanged)
     def googleConfigured(self):
-        return bool(self._google_client_id)
+        return bool(self._google_client_id and self._supabase_url.startswith("https://") and self._supabase_anon_key)
 
     @Property(bool, notify=statusChanged)
     def authInProgress(self):
@@ -87,67 +70,97 @@ class AdminController(QObject):
         if self._auth_running:
             self._set_status("Вход Google уже выполняется.")
             return
-        if not self._google_client_id:
-            self._set_status("Не задан JARVIS_GOOGLE_CLIENT_ID.")
-            return
-        if self._keyring is None:
-            self._set_status(
-                "Вход заблокирован: системное защищённое хранилище недоступно. "
-                + self._owner_store_error
-            )
+        if not self._google_client_id or not self._supabase_url.startswith("https://") or not self._supabase_anon_key:
+            self._set_status("Вход заблокирован: настрой Google Client ID, HTTPS SUPABASE_URL и публичный SUPABASE_ANON_KEY.")
             return
         self._auth_running = True
         self.statusChanged.emit()
-        self._set_status("Открываю Google в браузере. Ожидаю подтверждения…")
+        self._set_status("Открываю Google. После входа сервер проверит личность и роль…")
         self._auth_thread = threading.Thread(
-            target=self._run_google_auth, name="JarvisGoogleOAuth", daemon=True
+            target=self._run_google_auth, name="JarvisServerIdentity", daemon=True
         )
         self._auth_thread.start()
 
     def _run_google_auth(self):
         try:
-            identity = authenticate_google(
-                self._google_client_id, client_secret=self._google_client_secret or None
+            identity, id_token = authenticate_google(
+                self._google_client_id,
+                client_secret=self._google_client_secret or None,
+                return_token=True,
             )
-            self.authFinished.emit(True, identity.subject, "Google identity verified.")
+            headers = {"Authorization": "Bearer " + id_token}
+            if self._supabase_anon_key:
+                headers["apikey"] = self._supabase_anon_key
+            response = requests.post(
+                self._supabase_url + "/functions/v1/jarvis-auth",
+                headers=headers,
+                json={},
+                timeout=(5, 15),
+            )
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = {}
+            if not response.ok or payload.get("authenticated") is not True:
+                error = payload.get("error")
+                raise RuntimeError(
+                    "Серверная проверка личности не пройдена"
+                    + (": " + str(error) if error else f" (HTTP {response.status_code})")
+                )
+            role = payload.get("role")
+            if role not in (AdminRole.OWNER.value, AdminRole.USER.value):
+                raise RuntimeError("Сервер вернул недопустимую роль.")
+            if payload.get("subject") != identity.subject:
+                raise RuntimeError("Ответ сервера не соответствует проверенной Google-личности.")
+            expires_at = int(payload.get("expires_at") or 0)
+            if expires_at <= int(time.time()):
+                raise RuntimeError("Серверная сессия уже истекла.")
+            # Only identity metadata and expiry cross the Qt signal. The ID token
+            # remains an ephemeral local variable and is never persisted.
+            display_name = payload.get("name") if isinstance(payload.get("name"), str) else ""
+            self.authFinished.emit(True, identity.subject, role, display_name, expires_at)
         except Exception as exc:
-            self.authFinished.emit(False, "", str(exc))
+            self.authFinished.emit(False, "", AdminRole.USER.value, str(exc), 0)
 
-    @Slot(bool, str, str)
-    def _on_auth_finished(self, success, subject, details):
+    @Slot(bool, str, str, str, int)
+    def _on_auth_finished(self, success, subject, role, details, expires_at):
         self._auth_running = False
         self.statusChanged.emit()
         if not success:
-            self._audit.record("google_sign_in", "denied", role=AdminRole.USER)
+            self._server_role = AdminRole.USER
+            self._subject = ""
+            self._identity_expires_at = 0
+            self._audit.record("server_identity_check", "denied", role=AdminRole.USER)
+            self.roleChanged.emit()
             self._set_status("Вход не выполнен: " + str(details))
             return
-        try:
-            enrolled_subject = self._keyring.get_password(KEYRING_SERVICE, KEYRING_ACCOUNT)
-            if not enrolled_subject:
-                # Persist the first verified subject before granting the session.
-                self._keyring.set_password(KEYRING_SERVICE, KEYRING_ACCOUNT, subject)
-                self._sessions.enroll_owner(subject)
-                self._audit.record("owner_enrolled", "success", role=AdminRole.USER)
-            self._sessions.start_owner_session(subject)
-        except AdminAccessDenied:
-            self._audit.record("google_sign_in", "identity_mismatch", role=AdminRole.USER)
-            self._set_status("Этот Google-аккаунт не является закреплённым владельцем.")
-            self.roleChanged.emit()
-            return
-        except Exception as exc:
-            self._set_status("Не удалось сохранить владельца безопасно: " + str(exc))
-            self.roleChanged.emit()
-            return
-        self._audit.record("google_sign_in", "success", role=AdminRole.OWNER)
+
+        self._server_role = AdminRole(role)
+        self._subject = str(subject)
+        self._identity_name = str(details or "")
+        # ID tokens are deliberately not retained. Re-authentication is required
+        # when the verified Google token expires.
+        self._identity_expires_at = int(expires_at)
+        self._audit.record(
+            "server_identity_check",
+            "owner" if self._server_role == AdminRole.OWNER else "user",
+            role=self._server_role,
+        )
         self.roleChanged.emit()
-        self._set_status("Владелец подтверждён через Google. Admin Mode активен.")
+        if self._server_role == AdminRole.OWNER:
+            self._set_status("С возвращением, сэр. Владелец подтверждён сервером.")
+        else:
+            self._set_status("Добро пожаловать! Личность подтверждена сервером. Роль USER.")
 
     @Slot()
     def logout(self):
-        self._sessions.logout()
-        self._audit.record("admin_logout", "success", role=AdminRole.USER)
+        self._server_role = AdminRole.USER
+        self._subject = ""
+        self._identity_name = ""
+        self._identity_expires_at = 0
+        self._audit.record("logout", "success", role=AdminRole.USER)
         self.roleChanged.emit()
-        self._set_status("Административная сессия завершена.")
+        self._set_status("Сеанс завершён. Привилегированный доступ заблокирован.")
 
     def _set_status(self, value):
         self._status = str(value)

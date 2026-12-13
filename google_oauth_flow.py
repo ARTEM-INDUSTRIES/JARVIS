@@ -24,7 +24,7 @@ def _build_token_exchange_data(client_id, redirect_uri, code, verifier, client_s
     return data
 
 
-def authenticate_google(client_id, timeout=180, client_secret=None):
+def authenticate_google(client_id, timeout=180, client_secret=None, return_token=False):
     client_id = str(client_id).strip()
     if not client_id.endswith(".apps.googleusercontent.com"):
         raise GoogleOIDCError("Нужен Google OAuth Client ID типа Desktop app.")
@@ -106,4 +106,7 @@ def authenticate_google(client_id, timeout=180, client_secret=None):
     if not token:
         raise GoogleOIDCError("Google не вернул ID token.")
 
-    return verify_google_id_token(token, client_id, expected_nonce=nonce)
+    identity = verify_google_id_token(token, client_id, expected_nonce=nonce)
+    # The raw ID token is returned only to the caller for immediate server verification.
+    # Callers must never persist it or write it to logs.
+    return (identity, token) if return_token else identity

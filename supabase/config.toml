@@ -1,0 +1,5 @@
+[functions.jarvis-auth]
+verify_jwt = false
+
+[functions.jarvis-storage]
+verify_jwt = false
