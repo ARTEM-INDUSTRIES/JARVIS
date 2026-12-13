@@ -58,6 +58,11 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 
 command -v "$PY" >/dev/null 2>&1 || fail "Host Python not found: $PY"
 PY="$(command -v "$PY")"
+export JARVIS_ANDROID_HOST_PYTHON="$PY"
+# PEP 668 blocks pip --user on externally managed distro Python installations.
+if "$PY" -c 'import sysconfig; from pathlib import Path; raise SystemExit(0 if (Path(sysconfig.get_path("stdlib")) / "EXTERNALLY-MANAGED").is_file() else 1)' 2>/dev/null; then
+  export PIP_BREAK_SYSTEM_PACKAGES="${PIP_BREAK_SYSTEM_PACKAGES:-1}"
+fi
 PY_VERSION="$("$PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 PY_MAJOR="${PY_VERSION%%.*}"
 PY_MINOR="${PY_VERSION#*.}"
