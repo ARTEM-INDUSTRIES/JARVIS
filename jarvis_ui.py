@@ -19,6 +19,7 @@ from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
 from dotenv import load_dotenv
 from admin_controller import AdminController
+from jarvis_storage import JarvisStorage
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -109,6 +110,9 @@ class JarvisBackend(QObject):
         self._cfg = cfg
         self._todo_manager = todo_manager
         self._admin_controller = AdminController(self)
+        self._storage_service = JarvisStorage(
+            self._admin_controller.is_owner_session_valid
+        )
         self._config_path = Path(config_path).expanduser().resolve()
         self._mood = "sleepy"
         self._caption = "Запускаю локальный интеллект…"
@@ -146,6 +150,11 @@ class JarvisBackend(QObject):
     @Property(QObject, constant=True)
     def adminController(self):
         return self._admin_controller
+
+    @property
+    def storage_service(self):
+        """Trusted service passed only to the local Brain/tool dispatcher."""
+        return self._storage_service
 
     @Property("QVariantList", notify=todoChanged)
     def todoTasks(self):
@@ -657,6 +666,7 @@ def launch_qml(app, cfg, args):
             set_amp=bridge.amplitude.emit,
             base_dir=args.config.resolve().parent,
             todo_manager=todo_manager,
+            storage_service=backend.storage_service,
         )
         brain_ref["brain"] = brain
         brain.start()
