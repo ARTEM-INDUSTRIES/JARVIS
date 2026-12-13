@@ -47,14 +47,14 @@ Only POST is accepted. It returns no session credential and sets no cookies.
 
 ## Critical restrictions
 
-This first server boundary only verifies identity and returns USER/OWNER.
-The separate `jarvis-storage` function repeats Google token validation and
-rejects every identity except the configured OWNER. It performs only bounded
+The `jarvis-auth` function verifies identity and returns USER/OWNER. The
+separate `jarvis-storage` function repeats Google token validation and rejects
+every identity except the configured OWNER. It performs only bounded
 text-file write/read/list operations against the configured private bucket.
 The Storage service-role credential is read only from server-side environment.
-It does not expose SQL, database administration, remote shell, or general
-server execution. Those APIs require separate Edge Functions that repeat the
-same Google-token verification and enforce a narrow server-side allowlist.
+These functions do not expose SQL, database administration, remote shell, or
+general server execution. Those APIs require separate Edge Functions that
+repeat Google-token verification and enforce a narrow server-side allowlist.
 Never accept raw SQL or arbitrary shell commands from the LLM or desktop.
 Use dedicated database RPCs and narrowly scoped server-agent jobs. Require
 explicit user confirmation for destructive operations and write audit events.
