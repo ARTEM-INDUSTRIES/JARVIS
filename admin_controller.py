@@ -142,6 +142,10 @@ class AdminController(QObject):
         self.roleChanged.emit()
         self._set_status("Владелец подтверждён через Google. Admin Mode активен.")
 
+    def is_owner_session_valid(self) -> bool:
+        """Trusted Python-side check; never exposed as a QML or LLM privilege grant."""
+        return self._sessions.is_owner_session_valid()
+
     @Slot()
     def logout(self):
         self._sessions.logout()
