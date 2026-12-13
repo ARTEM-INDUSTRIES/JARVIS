@@ -1,0 +1,2 @@
+[functions.jarvis-auth]
+verify_jwt = false
