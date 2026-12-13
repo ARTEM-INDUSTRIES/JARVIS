@@ -753,6 +753,69 @@ ApplicationWindow {
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        text: "GOOGLE SUBJECT ID · JARVIS_OWNER_GOOGLE_SUB"
+                        color: "#7698AA"
+                        font.pixelSize: 9
+                        font.bold: true
+                        font.letterSpacing: 0.8
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: jarvis.adminController.googleSubject
+                              ? "ID получен из локально проверенного Google ID token. Поле замаскировано; кнопка копирует исходное значение."
+                              : "Войди через Google, чтобы получить свой стабильный Subject ID (sub)."
+                        color: "#91ADBC"
+                        font.pixelSize: 9
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        TextField {
+                            Layout.fillWidth: true
+                            text: jarvis.adminController.googleSubject
+                            readOnly: true
+                            echoMode: TextInput.Password
+                            placeholderText: "Появится после входа Google"
+                            color: "#D7EAF3"
+                            font.pixelSize: 10
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: 8
+                                color: "#0B1722"
+                                border.color: "#285168"
+                            }
+                        }
+                        Button {
+                            text: "КОПИРОВАТЬ"
+                            enabled: jarvis.adminController.googleSubject.length > 0
+                            onClicked: jarvis.adminController.copyGoogleSubject()
+                            background: Rectangle {
+                                radius: 8
+                                color: parent.enabled ? "#12374A" : "#182630"
+                                border.color: "#2D718B"
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.enabled ? "#DDF8FF" : "#78909D"
+                                font.pixelSize: 9
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Вставь скопированное значение в Supabase → Edge Functions → Secrets → JARVIS_OWNER_GOOGLE_SUB. Это OIDC sub, не email и не Client ID."
+                        color: "#D6A36B"
+                        font.pixelSize: 9
+                        wrapMode: Text.WordWrap
+                    }
+                }
                 Button {
                     Layout.fillWidth: true
                     text: "GOOGLE OIDC · ПОДКЛЮЧЕНИЕ В РАБОТЕ"

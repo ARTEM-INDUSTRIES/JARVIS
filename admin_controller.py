@@ -8,6 +8,7 @@ import time
 import keyring
 import requests
 from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer
+from PySide6.QtGui import QGuiApplication
 
 from admin_core import AdminAuditLog, AdminRole
 from google_oauth_flow import (
@@ -46,6 +47,7 @@ class AdminController(QObject):
         self._renewal_timer.timeout.connect(self.beginGoogleSignIn)
         self._server_role = AdminRole.USER
         self._subject = ""
+        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         if not self._google_client_id:
@@ -85,6 +87,17 @@ class AdminController(QObject):
     @Property(str, notify=statusChanged)
     def status(self):
         return self._status
+
+    @Property(str, notify=statusChanged)
+    def googleSubject(self):
+        """Locally verified Google OIDC subject for owner-secret setup."""
+        return self._google_subject
+
+    @Slot()
+    def copyGoogleSubject(self):
+        """Copy the verified Google subject; never expose or copy OAuth tokens."""
+        if self._google_subject:
+            QGuiApplication.clipboard().setText(self._google_subject)
 
     def _keyring_account(self):
         digest = hashlib.sha256(self._google_client_id.encode("utf-8")).hexdigest()
@@ -144,6 +157,7 @@ class AdminController(QObject):
         self._auth_thread.start()
 
     def _run_google_auth(self):
+        verified_subject = ""
         try:
             refresh_token = self._load_refresh_token()
             if refresh_token:
@@ -162,6 +176,7 @@ class AdminController(QObject):
                 # ID tokens remain transient and are sent directly to the trusted server.
                 self._save_refresh_token(refresh_token)
 
+            verified_subject = identity.subject
             headers = {"Authorization": "Bearer " + id_token}
             if self._supabase_anon_key:
                 headers["apikey"] = self._supabase_anon_key
@@ -202,13 +217,14 @@ class AdminController(QObject):
                 message = "Сохранённая Google-сессия истекла или отозвана. Нажми «Войти через Google» для повторного входа."
             else:
                 message = str(exc)
-            self.authFinished.emit(False, "", AdminRole.USER.value, message, 0)
+            self.authFinished.emit(False, verified_subject, AdminRole.USER.value, message, 0)
         except Exception as exc:
-            self.authFinished.emit(False, "", AdminRole.USER.value, str(exc), 0)
+            self.authFinished.emit(False, verified_subject, AdminRole.USER.value, str(exc), 0)
 
     @Slot(bool, str, str, str, int)
     def _on_auth_finished(self, success, subject, role, details, expires_at):
         self._auth_running = False
+        self._google_subject = str(subject or "")
         self.statusChanged.emit()
         if not success:
             self._server_role = AdminRole.USER
@@ -260,6 +276,7 @@ class AdminController(QObject):
         # could not be removed so the user can retry logout after Keyring recovers.
         self._server_role = AdminRole.USER
         self._subject = ""
+        self._google_subject = ""
         self._identity_name = ""
         self._identity_expires_at = 0
         self._audit.record("logout", "success", role=AdminRole.USER)
