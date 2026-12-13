@@ -33,6 +33,8 @@ c["app"]["input_file"] = "buddy.py"
 c["app"]["exec_directory"] = "./dist"
 c["python"]["python_path"] = str(Path(os.sys.executable).resolve())
 c["qt"]["qml_files"] = "ui/qml/Desktop.qml,ui/qml/Mobile.qml"
+# Always replace extra_args. Reusing the spec's previous value can retain
+# stale paths (including the entire .venv) and incompatible Nuitka options.
 extra = [
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
@@ -42,23 +44,42 @@ for d in ("voices", "wakewords", "assets"):
         extra.append(f"--include-data-dir={d}={d}")
 for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "ddgs", "onnxruntime"):
     extra.append(f"--include-package={package}")
-old = c["nuitka"].get("extra_args", "").replace("\n", " ").split()
-for item in extra:
-    if item not in old:
-        old.append(item)
-c["nuitka"]["extra_args"] = " ".join(old)
+
+c["nuitka"]["extra_args"] = " ".join(extra)
 c["nuitka"]["mode"] = "standalone"
 with p.open("w", encoding="utf-8") as f:
     c.write(f)
 print("Prepared pysidedeploy.spec")
 PY
 
-rm -rf dist
-"$DEPLOY" -c pysidedeploy.spec --force --mode standalone
-DIST_DIR="$(find dist -maxdepth 3 -type d -name '*.dist' -print -quit)"
-[[ -n "$DIST_DIR" && -d "$DIST_DIR" ]] || { echo 'Nuitka did not produce a *.dist directory.' >&2; exit 3; }
-BIN="$(find "$DIST_DIR" -maxdepth 1 -type f -name '*.bin' -print -quit)"
-[[ -n "$BIN" ]] || { echo 'Could not find the compiled Jarvis *.bin executable.' >&2; exit 3; }
+rm -rf dist deployment
+
+# Keep the compiler's complete output so failures are diagnosable from the
+# build script alone. The log lives outside dist because dist is recreated.
+LOG_FILE="${TMPDIR:-/tmp}/jarvis-deploy.log"
+echo "[BUILD] Running PySide6 deploy; log: $LOG_FILE"
+if ! "$DEPLOY" -c pysidedeploy.spec --force --mode standalone 2>&1 | tee "$LOG_FILE"; then
+  echo "[ERROR] PySide6/Nuitka compilation failed. Last 100 log lines:" >&2
+  tail -n 100 "$LOG_FILE" >&2
+  exit 3
+fi
+
+DIST_DIR="$(find dist -maxdepth 4 -type d -name '*.dist' -print -quit)"
+[[ -n "$DIST_DIR" && -d "$DIST_DIR" ]] || {
+  echo '[ERROR] Nuitka did not produce a *.dist directory.' >&2
+  echo '[DEBUG] Build output directories:' >&2
+  find dist deployment -maxdepth 3 -type d -print 2>/dev/null | head -n 100 >&2 || true
+  echo "[DEBUG] Full deploy log: $LOG_FILE" >&2
+  exit 3
+}
+BIN="$(find "$DIST_DIR" -maxdepth 2 -type f -name '*.bin' -executable -print -quit)"
+[[ -n "$BIN" ]] || {
+  echo "[ERROR] Could not find an executable *.bin in $DIST_DIR." >&2
+  echo '[DEBUG] Files produced:' >&2
+  find "$DIST_DIR" -maxdepth 3 -type f -print | head -n 200 >&2
+  echo "[DEBUG] Full deploy log: $LOG_FILE" >&2
+  exit 3
+}
 
 APPDIR="$ROOT/dist/Jarvis.AppDir"
 mkdir -p "$APPDIR/usr/lib/jarvis" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/512x512/apps"
