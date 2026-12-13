@@ -6,6 +6,7 @@ import collections
 import datetime
 import json
 import logging
+import os
 import queue
 import re
 import threading
@@ -136,16 +137,65 @@ class Brain(threading.Thread):
         self.show("sleepy", "Waking up…", 30)
 
         log.info("Loading wake word models: %s", c["wake"]["words"])
+        import openwakeword
+        import openwakeword.utils
         from openwakeword.model import Model
-        words = [str(self.path(w)) if str(w).endswith((".onnx", ".tflite")) else w
-                 for w in c["wake"]["words"]]
-        try:
-            self.oww = Model(wakeword_models=words, inference_framework="onnx")
-        except Exception:
-            import openwakeword.utils
-            log.info("Downloading openWakeWord base models…")
-            openwakeword.utils.download_models()
-            self.oww = Model(wakeword_models=words, inference_framework="onnx")
+
+        # AppImages are mounted read-only. Keep downloaded openWakeWord assets
+        # in the user's writable XDG data directory instead of site-packages.
+        data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").expanduser()
+        model_dir = data_home / "jarvis" / "openwakeword" / "models"
+        model_dir.mkdir(parents=True, exist_ok=True)
+
+        wakeword_paths = []
+        download_names = []
+        for configured_word in c["wake"]["words"]:
+            word = str(configured_word)
+            if Path(word).suffix.lower() in (".onnx", ".tflite"):
+                custom_path = self.path(word)
+                if not custom_path.is_file():
+                    raise FileNotFoundError(f"Wake word model not found: {custom_path}")
+                wakeword_paths.append(str(custom_path))
+                continue
+
+            # Resolve a built-in model through openWakeWord's own model
+            # registry, then load it by an explicit path in model_dir.
+            normalized_word = word.replace(" ", "_")
+            match = next(
+                (
+                    model_info
+                    for model_info in openwakeword.MODELS.values()
+                    if normalized_word in Path(model_info["download_url"]).name
+                ),
+                None,
+            )
+            if match is None:
+                raise ValueError(f"Unknown built-in openWakeWord model: {word}")
+
+            source_name = Path(match["download_url"]).name
+            onnx_name = source_name.removesuffix(".tflite") + ".onnx"
+            wakeword_paths.append(str(model_dir / onnx_name))
+            download_names.append(source_name)
+
+        log.info("Preparing openWakeWord models in %s", model_dir)
+        openwakeword.utils.download_models(
+            model_names=download_names,
+            target_directory=str(model_dir),
+        )
+
+        # Model forwards extra keyword arguments to AudioFeatures. Supplying
+        # these paths is essential: otherwise its preprocessor still looks
+        # inside the read-only installed package for the feature models.
+        feature_paths = {
+            name: model_dir / (Path(info["download_url"]).name.removesuffix(".tflite") + ".onnx")
+            for name, info in openwakeword.FEATURE_MODELS.items()
+        }
+        self.oww = Model(
+            wakeword_models=wakeword_paths,
+            inference_framework="onnx",
+            melspec_model_path=str(feature_paths["melspectrogram"]),
+            embedding_model_path=str(feature_paths["embedding"]),
+        )
 
         log.info("Loading Whisper model %s", c["stt"]["model"])
         from faster_whisper import WhisperModel
