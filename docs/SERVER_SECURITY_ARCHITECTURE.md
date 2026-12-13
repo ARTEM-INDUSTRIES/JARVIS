@@ -6,7 +6,7 @@
 - The desktop verifies the Google ID token and sends it as a short-lived Bearer token to the `jarvis-auth` Supabase Edge Function over HTTPS.
 - The Edge Function verifies the token signature against Google's rotating public JWKS, issuer, audience, expiry and RS256 algorithm. It does not trust a Google subject supplied in JSON or a role supplied by the desktop.
 - The verified OIDC `sub` is compared server-side with the secret `JARVIS_OWNER_GOOGLE_SUB`. A match is OWNER; every other valid Google identity is USER.
-- The short-lived ID token is never persisted. A Google refresh token is stored locally only in the operating system credential store (Keyring) so JARVIS can silently renew the ID token on later launches.
+- The short-lived ID token is never persisted. JARVIS does not request or store a Google refresh token and does not access the operating system credential store/Keyring. Each sign-in is interactive; the ID token exists only in memory for the server identity check.
 - The service-role key must exist only in Supabase server-side secrets. It must never be placed in the desktop app, repository, prompts, or local `.env` file.
 - The desktop does not decide its own role. Supabase authorization remains the authority for privileged operations.
 
