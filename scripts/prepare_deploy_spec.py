@@ -43,7 +43,7 @@ extra = [
 for folder in ("voices", "wakewords", "assets"):
     if (root / folder).is_dir():
         extra.append(f"--include-data-dir={folder}={folder}")
-for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "ddgs", "onnxruntime"):
+for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "onnxruntime"):
     extra.append(f"--include-package={package}")
 old = config["nuitka"].get("extra_args", "").split()
 for item in extra:
