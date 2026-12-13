@@ -37,6 +37,7 @@ class AdminController(QObject):
             Path.home() / ".local" / "state" / "jarvis" / "admin-audit.jsonl"
         )
         self._google_client_id = os.environ.get("JARVIS_GOOGLE_CLIENT_ID", "").strip()
+        self._google_client_secret = os.environ.get("JARVIS_GOOGLE_CLIENT_SECRET", "").strip()
         self._auth_running = False
         self._auth_thread = None
         self._owner_store_error = ""
@@ -105,7 +106,9 @@ class AdminController(QObject):
 
     def _run_google_auth(self):
         try:
-            identity = authenticate_google(self._google_client_id)
+            identity = authenticate_google(
+                self._google_client_id, client_secret=self._google_client_secret or None
+            )
             self.authFinished.emit(True, identity.subject, "Google identity verified.")
         except Exception as exc:
             self.authFinished.emit(False, "", str(exc))

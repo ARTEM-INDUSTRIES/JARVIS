@@ -10,7 +10,21 @@ import requests
 from google_oidc import GoogleOIDCError, verify_google_id_token
 
 
-def authenticate_google(client_id, timeout=180):
+def _build_token_exchange_data(client_id, redirect_uri, code, verifier, client_secret=None):
+    """Build the installed-app token request; client_secret is optional for Desktop clients."""
+    data = {
+        "code": code,
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "grant_type": "authorization_code",
+        "code_verifier": verifier,
+    }
+    if client_secret:
+        data["client_secret"] = str(client_secret).strip()
+    return data
+
+
+def authenticate_google(client_id, timeout=180, client_secret=None):
     client_id = str(client_id).strip()
     if not client_id.endswith(".apps.googleusercontent.com"):
         raise GoogleOIDCError("Нужен Google OAuth Client ID типа Desktop app.")
@@ -66,11 +80,9 @@ def authenticate_google(client_id, timeout=180):
 
     response = requests.post(
         "https://oauth2.googleapis.com/token",
-        data={
-            "code": result["code"], "client_id": client_id,
-            "redirect_uri": redirect_uri, "grant_type": "authorization_code",
-            "code_verifier": verifier,
-        },
+        data=_build_token_exchange_data(
+            client_id, redirect_uri, result["code"], verifier, client_secret
+        ),
         timeout=20,
     )
     try:
