@@ -9,7 +9,7 @@ import subprocess
 
 import requests
 import yaml
-from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize, QTimer
+from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QFileDialog
