@@ -17,10 +17,12 @@ from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QFileDialog
 from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
+from dotenv import load_dotenv
 from admin_controller import AdminController
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
+load_dotenv(HERE / ".env")
 QML_DIR = HERE / "ui" / "qml"
 QML_FILES = {"desktop": QML_DIR / "Desktop.qml", "mobile": QML_DIR / "Mobile.qml"}
 
