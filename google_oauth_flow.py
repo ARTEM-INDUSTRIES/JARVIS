@@ -106,4 +106,7 @@ def authenticate_google(client_id, timeout=180, client_secret=None, return_token
     if not token:
         raise GoogleOIDCError("Google не вернул ID token.")
 
-    identity = verify_google_id_token(token, client_id, expected_nonce=nonce)\n    # The raw ID token is returned only to the caller for immediate server verification.\n    # Callers must never persist it or write it to logs.\n    return (identity, token) if return_token else identity
+    identity = verify_google_id_token(token, client_id, expected_nonce=nonce)
+    # The raw ID token is returned only to the caller for immediate server verification.
+    # Callers must never persist it or write it to logs.
+    return (identity, token) if return_token else identity
