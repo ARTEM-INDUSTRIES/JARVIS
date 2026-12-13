@@ -546,7 +546,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Text {
                     Layout.fillWidth: true
-                    text: panel.page === "modules" ? "МОДУЛИ JARVIS" : "НАСТРОЙКИ"
+                    text: panel.page === "modules" ? "МОДУЛИ JARVIS" : panel.page === "admin" ? "ADMIN CENTER" : "НАСТРОЙКИ"
                     color: "#E7F7FF"
                     font.pixelSize: 16
                     font.bold: true
@@ -563,7 +563,7 @@ ApplicationWindow {
             Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                sourceComponent: panel.page === "modules" ? modulesContent : settingsContent
+                sourceComponent: panel.page === "modules" ? modulesContent : panel.page === "admin" ? adminContent : settingsContent
             }
         }
     }
@@ -665,6 +665,13 @@ ApplicationWindow {
             spacing: 13
             Button {
                 Layout.fillWidth: true
+                text: "ADMIN CENTER  ·  " + jarvis.adminController.role
+                onClicked: { panel.page = "admin"; panel.open() }
+                background: Rectangle { radius: 11; color: "#102C3D"; border.color: "#34798A" }
+                contentItem: Text { text: parent.text; color: "#9CEBFA"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            }
+            Button {
+                Layout.fillWidth: true
                 text: "ОТКРЫТЬ TO-DO LIST"
                 onClicked: { jarvis.refreshTodoTasks(); todoWindow.show(); todoWindow.raise(); todoWindow.requestActivate() }
             }
@@ -730,6 +737,68 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillHeight: true }
+        }
+    }
+
+    Component {
+        id: adminContent
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width
+                spacing: 13
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 112
+                    radius: 14
+                    color: "#0C2535"
+                    border.color: "#24556B"
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 6
+                        Text { text: "ТЕКУЩАЯ РОЛЬ"; color: "#7FA9BC"; font.pixelSize: 9; font.letterSpacing: 1.5 }
+                        Text { text: jarvis.adminController.role; color: jarvis.adminController.isOwner ? "#77E5C2" : "#E4F6FC"; font.pixelSize: 22; font.bold: true }
+                        Text { text: jarvis.adminController.isOwner ? "Владелец подтверждён" : "Административная сессия не активна"; color: "#91ADBC"; font.pixelSize: 10 }
+                    }
+                }
+                Text { text: "GOOGLE ACCOUNT"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                Text {
+                    Layout.fillWidth: true
+                    text: jarvis.adminController.status
+                    color: "#A9C6D5"
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "ПРОДОЛЖИТЬ С GOOGLE"
+                    enabled: jarvis.adminController.googleConfigured && !jarvis.adminController.isOwner
+                    onClicked: jarvis.adminController.beginGoogleSignIn()
+                    background: Rectangle { radius: 10; color: parent.enabled ? "#12374A" : "#182630"; border.color: "#2D718B" }
+                    contentItem: Text { text: parent.text; color: parent.enabled ? "#DDF8FF" : "#78909D"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "ЗАВЕРШИТЬ ADMIN SESSION"
+                    enabled: jarvis.adminController.isOwner
+                    onClicked: jarvis.adminController.logout()
+                    background: Rectangle { radius: 10; color: "#38232B"; border.color: "#87505B" }
+                    contentItem: Text { text: parent.text; color: "#FFC3C8"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#263D4D" }
+                Text { text: "ЗАЩИТА"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                Text {
+                    Layout.fillWidth: true
+                    text: "Права OWNER выдаются только после проверки Google ID token и сверки стабильного subject. Нажатие кнопки или состояние интерфейса не предоставляет доступ. Распознавание лица и восстановление доступа отложены."
+                    color: "#7896A8"
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+            }
         }
     }
 
