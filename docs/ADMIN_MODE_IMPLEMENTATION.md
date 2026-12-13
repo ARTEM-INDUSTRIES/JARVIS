@@ -10,7 +10,8 @@ Implemented:
 - Owner identity is compared by immutable identity subject, not display name or email.
 - `AdminPolicy` denies unknown permissions and checks the active owner session at the point of use.
 - `AdminAuditLog` writes structured JSONL events with restrictive file permissions and without session tokens.
-- `tests/test_admin_core.py`: tests for default USER role, enrollment, identity mismatch, expiry, logout, policy enforcement and audit log behavior.\n- `admin_controller.py`: narrow Qt-facing status/controller boundary; it never grants OWNER from a UI event.\n- `google_oidc.py`: Google ID-token verification using `google-auth` (signature, issuer, audience and expiry); returns the stable OIDC `sub`.\n- `tests/test_google_oidc.py`: verifies accepted identity claims and rejection paths.\n- `jarvis_ui.py` exposes the controller to QML; `ui/qml/Desktop.qml` includes the first Admin Center screen.\n- `google-auth` is declared in runtime and CI dependencies.
+- `tests/test_admin_core.py`: tests for default USER role, enrollment, identity mismatch, expiry, logout, policy enforcement and audit log behavior.
+- `admin_controller.py`: narrow Qt-facing status/controller boundary; it never grants OWNER from a UI event.\n- `google_oidc.py`: Google ID-token verification using `google-auth` (signature, issuer, audience and expiry); returns the stable OIDC `sub`.\n- `tests/test_google_oidc.py`: verifies accepted identity claims and rejection paths.\n- `jarvis_ui.py` exposes the controller to QML; `ui/qml/Desktop.qml` includes the first Admin Center screen.\n- `google-auth` is declared in runtime and CI dependencies.
 
 ## Security boundary and known gaps
 
