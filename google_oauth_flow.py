@@ -1,4 +1,4 @@
-"""Google desktop OAuth 2.0 Authorization Code + PKCE with offline refresh."""
+"""Google desktop OAuth 2.0 Authorization Code + PKCE without local session persistence."""
 import base64
 import hashlib
 import secrets
@@ -35,18 +35,6 @@ def _build_token_exchange_data(client_id, redirect_uri, code, verifier, client_s
     return data
 
 
-def _build_refresh_token_data(client_id, refresh_token, client_secret=None):
-    """Build a refresh-token grant request without persisting an access/ID token."""
-    data = {
-        "client_id": str(client_id).strip(),
-        "grant_type": "refresh_token",
-        "refresh_token": str(refresh_token).strip(),
-    }
-    if client_secret:
-        data["client_secret"] = str(client_secret).strip()
-    return data
-
-
 def _parse_token_response(response):
     try:
         payload = response.json()
@@ -65,34 +53,13 @@ def _parse_token_response(response):
     return payload
 
 
-def refresh_google_id_token(client_id, refresh_token, client_secret=None):
-    """Refresh Google credentials silently and return a freshly verified ID token."""
-    if not isinstance(refresh_token, str) or not refresh_token.strip():
-        raise GoogleOAuthError("Missing Google refresh token.")
-    response = requests.post(
-        TOKEN_ENDPOINT,
-        data=_build_refresh_token_data(client_id, refresh_token, client_secret),
-        timeout=20,
-    )
-    token_response = _parse_token_response(response)
-    id_token_value = token_response.get("id_token")
-    if not isinstance(id_token_value, str) or not id_token_value:
-        raise GoogleOAuthError(
-            "Google не вернул ID token при обновлении сессии. Повтори вход через Google.",
-            error_code="missing_id_token",
-        )
-    identity = verify_google_id_token(id_token_value, client_id)
-    return identity, id_token_value
-
-
 def authenticate_google(
     client_id,
     timeout=180,
     client_secret=None,
     return_token=False,
-    return_credentials=False,
 ):
-    """Run one interactive OAuth login and optionally return the refresh token."""
+    """Run an interactive OAuth login and return only the verified identity/ID token."""
     client_id = str(client_id).strip()
     if not client_id.endswith(".apps.googleusercontent.com"):
         raise GoogleOIDCError("Нужен Google OAuth Client ID типа Desktop app.")
@@ -136,10 +103,8 @@ def authenticate_google(
         "nonce": nonce,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
-        # Offline access returns a refresh token so later launches need no browser.
-        "access_type": "offline",
-        # This prompt is used only for the initial/manual interactive login.
-        "prompt": "consent select_account",
+        # Ask which account to use; no offline access or refresh token is requested.
+        "prompt": "select_account",
     }
     try:
         if not webbrowser.open("https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(query)):
@@ -164,15 +129,8 @@ def authenticate_google(
     token = token_response.get("id_token")
     if not isinstance(token, str) or not token:
         raise GoogleOAuthError("Google не вернул ID token.")
-    refresh_token = token_response.get("refresh_token")
-    if return_credentials and (not isinstance(refresh_token, str) or not refresh_token):
-        raise GoogleOAuthError(
-            "Google не выдал refresh token. Повтори авторизацию и подтверди offline-доступ."
-        )
 
     identity = verify_google_id_token(token, client_id, expected_nonce=nonce)
-    if return_credentials:
-        return identity, token, refresh_token
     if return_token:
         return identity, token
     return identity
