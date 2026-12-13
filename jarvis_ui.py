@@ -9,7 +9,7 @@ import subprocess
 
 import requests
 import yaml
-from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize
+from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QFileDialog
@@ -638,6 +638,11 @@ def launch_qml(app, cfg, args):
         if reason == QSystemTrayIcon.DoubleClick else None
     )
     tray.show()
+
+    # Verify the Google identity with the trusted server on every app launch.
+    # Missing configuration leaves the controller in USER/fail-closed state.
+    if backend._admin_controller.googleConfigured:
+        QTimer.singleShot(1200, backend._admin_controller.beginGoogleSignIn)
 
     def sync_mute_action(muted):
         blocker = QSignalBlocker(mute_action)
