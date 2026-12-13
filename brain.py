@@ -83,7 +83,7 @@ def rms(x):
 
 # ------------------------------------------------------------------ the brain
 class Brain(threading.Thread):
-    def __init__(self, cfg, ui, set_amp, base_dir, todo_manager=None):
+    def __init__(self, cfg, ui, set_amp, base_dir, todo_manager=None, storage_service=None):
         super().__init__(daemon=True)
         self.cfg = cfg
         self.ui = ui                    # Bridge with mood / caption / speaking signals
@@ -91,6 +91,7 @@ class Brain(threading.Thread):
         self.base_dir = Path(base_dir)
         self.commands = CommandManager(self.base_dir)
         self.todo_manager = todo_manager
+        self.storage_service = storage_service
         self.talk_now = threading.Event()
         self.muted = False
         self.mic_q = queue.Queue()
@@ -442,6 +443,8 @@ class Brain(threading.Thread):
             "Для действий используй доступные инструменты. "
             "Файлы можно читать, создавать, редактировать, дополнять и искать "
             "в ~/JarvisWorkspace и ~/desktop-ai-buddy. "
+            "Если пользователь явно просит сохранить файл в облако или Supabase, "
+            "используй save_cloud_file; обычное создание файла остаётся локальным. "
             "Для настоящих команд Linux используй bash. "
             "Для поиска в интернете используй web_search, затем web_open для чтения страницы. "
             "Для пользовательских служб используй service_control. "
@@ -467,7 +470,10 @@ class Brain(threading.Thread):
         raw_reply = []
 
         try:
-            answer = agent_chat(messages, llm, Path.home() / "JarvisWorkspace")
+            answer = agent_chat(
+                messages, llm, Path.home() / "JarvisWorkspace",
+                storage=self.storage_service,
+            )
             if not answer.strip():
                 answer = "Готово."
             for sentence in re.split(r"(?<=[.!?])\\s+", answer.strip()):
