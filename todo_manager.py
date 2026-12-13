@@ -185,10 +185,16 @@ class TodoManager:
 
     def handle_voice(self, phrase: str):
         """Return (handled, response, should_open_list) for natural To-Do voice phrases."""
-        text = self._normalize(phrase)
-        # Whisper may include the wake phrase in the transcript. Remove common
-        # English/Russian variants before matching the actual command.
-        text = re.sub(r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис)[, ]+", "", text)
+        # Keep original casing for task titles while using normalized text
+        # for matching command phrases.
+        raw_text = " ".join(str(phrase).split()).strip()
+        raw_text = re.sub(
+            r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис)[, ]+",
+            "",
+            raw_text,
+            flags=re.IGNORECASE,
+        ).strip()
+        text = self._normalize(raw_text)
         if not text:
             return False, "", False
 
@@ -223,10 +229,19 @@ class TodoManager:
             # "Добавь сделать видео в список задач"
             r"^" + action + r"\s+(?:мне\s+)?(.+?)\s+в\s+(?:мой\s+)?" + todo_name + r"$",
         )
-        title = next((match.group(1) for pattern in add_patterns
-                      if (match := re.match(pattern, text))), None)
-        if title:
+        title_match = next(
+            (match for pattern in add_patterns
+             if (match := re.match(pattern, text))),
+            None,
+        )
+        if title_match:
             self._pending_add_until = 0.0
+            original_match = next(
+                (match for pattern in add_patterns
+                 if (match := re.match(pattern, raw_text, re.IGNORECASE))),
+                None,
+            )
+            title = original_match.group(1) if original_match else title_match.group(1)
             try:
                 task = self.add_task(title)
             except ValueError as exc:
@@ -242,14 +257,14 @@ class TodoManager:
             if not re.match(r"^(?:что|почему|зачем|когда|где|сколько|погода|открой|покажи|удали|убери|отмени|отметь)\b", text):
                 self._pending_add_until = 0.0
                 try:
-                    task = self.add_task(text)
+                    task = self.add_task(raw_text)
                 except ValueError as exc:
                     return True, str(exc), True
                 return True, f"Добавил задачу: {task['title']}.", True
         elif self._pending_add_until:
             self._pending_add_until = 0.0
 
-        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:убери|удали)\s+задачу\s*[:,-]?\s*(.+)$", text)
+        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:убери|удали)\s+задачу\s*[:,-]?\s*(.+)$", raw_text, re.IGNORECASE)
         if match:
             title = match.group(1)
             if self.remove_task(title):
@@ -257,16 +272,16 @@ class TodoManager:
             return True, f"Не нашёл однозначно задачу: {title}.", True
 
         # "Отмени задачу" means undo completion; it does not delete the task.
-        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отмени|сними)\s+(?:выполнение\s+)?задач[уы]\s*[:,-]?\s*(.+)$", text)
+        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отмени|сними)\s+(?:выполнение\s+)?задач[уы]\s*[:,-]?\s*(.+)$", raw_text, re.IGNORECASE)
         if match:
             title = match.group(1)
             if self.set_completed(title, False):
                 return True, f"Снял отметку о выполнении задачи: {title}.", True
             return True, f"Не нашёл однозначно задачу: {title}.", True
 
-        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отметь|пометь)\s+задачу\s*[:,-]?\s*(.+?)\s+(?:как\s+)?выполненн(?:ой|ую|а|о)$", text)
+        match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отметь|пометь)\s+задачу\s*[:,-]?\s*(.+?)\s+(?:как\s+)?выполненн(?:ой|ую|а|о)$", raw_text, re.IGNORECASE)
         if not match:
-            match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?выполни\s+задачу\s*[:,-]?\s*(.+)$", text)
+            match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?выполни\s+задачу\s*[:,-]?\s*(.+)$", raw_text, re.IGNORECASE)
         if match:
             title = match.group(1)
             if self.set_completed(title, True):
