@@ -7,7 +7,7 @@ import time
 
 import keyring
 import requests
-from PySide6.QtCore import QObject, Property, Signal, Slot
+from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer
 
 from admin_core import AdminAuditLog, AdminRole
 from google_oauth_flow import (
@@ -41,6 +41,9 @@ class AdminController(QObject):
         )
         self._auth_running = False
         self._auth_thread = None
+        self._renewal_timer = QTimer(self)
+        self._renewal_timer.setSingleShot(True)
+        self._renewal_timer.timeout.connect(self.beginGoogleSignIn)
         self._server_role = AdminRole.USER
         self._subject = ""
         self._identity_name = ""
@@ -214,12 +217,24 @@ class AdminController(QObject):
             self._audit.record("server_identity_check", "denied", role=AdminRole.USER)
             self.roleChanged.emit()
             self._set_status("Вход не выполнен: " + str(details))
+            # Retry a transient server/network error silently while a refresh
+            # credential remains available. Invalid/revoked tokens are removed.
+            try:
+                has_refresh_token = bool(self._load_refresh_token())
+            except RuntimeError:
+                has_refresh_token = False
+            if has_refresh_token and self.googleConfigured:
+                self._renewal_timer.start(5 * 60 * 1000)
             return
 
         self._server_role = AdminRole(role)
         self._subject = str(subject)
         self._identity_name = str(details or "")
         self._identity_expires_at = int(expires_at)
+        # Renew five minutes before the Google ID token expires; this remains
+        # fully silent because the refresh token is stored in the OS Keyring.
+        renew_in_ms = max(1000, (self._identity_expires_at - int(time.time()) - 300) * 1000)
+        self._renewal_timer.start(renew_in_ms)
         self._audit.record(
             "server_identity_check",
             "owner" if self._server_role == AdminRole.OWNER else "user",
@@ -233,6 +248,7 @@ class AdminController(QObject):
 
     @Slot()
     def logout(self):
+        self._renewal_timer.stop()
         try:
             self._delete_refresh_token()
         except RuntimeError as exc:
