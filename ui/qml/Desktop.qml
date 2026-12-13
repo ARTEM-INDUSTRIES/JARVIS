@@ -812,6 +812,79 @@ ApplicationWindow {
                 width: panel.width - 54
                 spacing: 11
 
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: adminSettingsColumn.implicitHeight + 24
+                    radius: 13
+                    color: "#0C2535"
+                    border.color: "#34798A"
+                    ColumnLayout {
+                        id: adminSettingsColumn
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 7
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "ADMIN MODE"
+                                color: "#9CEBFA"
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: jarvis.adminController.role
+                                color: jarvis.adminController.isOwner ? "#77E5C2" : "#D6A36B"
+                                font.pixelSize: 9
+                                font.bold: true
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: jarvis.adminController.isOwner
+                                  ? "Владелец подтверждён. Административная сессия активна."
+                                  : "Войдите через Google, чтобы получить доступ к возможностям владельца JARVIS."
+                            color: "#91ADBC"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: jarvis.adminController.status
+                            color: "#D6A36B"
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Button {
+                                Layout.fillWidth: true
+                                text: jarvis.adminController.isOwner ? "ВЫЙТИ ИЗ ADMIN MODE" : "ВОЙТИ ЧЕРЕЗ GOOGLE"
+                                onClicked: {
+                                    if (jarvis.adminController.isOwner)
+                                        jarvis.adminController.logout()
+                                    else
+                                        jarvis.adminController.beginGoogleSignIn()
+                                }
+                                background: Rectangle {
+                                    radius: 9
+                                    color: parent.down ? "#15516A" : "#12374A"
+                                    border.color: "#2D718B"
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#DDF8FF"
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+                    }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     Text { text: "МИКРОФОН"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.1; Layout.fillWidth: true }
