@@ -61,19 +61,17 @@ PY_VERSION="$("$PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.versio
 PY_MAJOR="${PY_VERSION%%.*}"
 PY_MINOR="${PY_VERSION#*.}"
 [[ "$PY_MAJOR" -eq 3 && "$PY_MINOR" -ge 10 && "$PY_MINOR" -le 14 ]] || fail "Host Python 3.10–3.14 required; found $PY_VERSION."
-PYSIDE_VERSION="$("$PY" -c 'import PySide6; print(PySide6.__version__)' 2>/dev/null || true)"
-if [[ "$PYSIDE_VERSION" != "$EXPECTED_PYSIDE" ]]; then
-  "$PY" -m pip install --user --upgrade pip setuptools wheel
-  "$PY" -m pip install --user "PySide6==$EXPECTED_PYSIDE"
-  PYSIDE_VERSION="$("$PY" -c 'import PySide6; print(PySide6.__version__)')"
-fi
+PYSIDE_VERSION="$("$PY" -c 'from importlib.metadata import version; print(version("PySide6"))' 2>/dev/null || true)"
+"$PY" -m pip install --user --upgrade pip
+"$PY" -m pip install --user --disable-pip-version-check -r "$APP_DIR/requirements-android.txt"
+PYSIDE_VERSION="$("$PY" -c 'from importlib.metadata import version; print(version("PySide6"))')"
 [[ "$PYSIDE_VERSION" == "$EXPECTED_PYSIDE" ]] || fail "Expected host PySide6 $EXPECTED_PYSIDE; found ${PYSIDE_VERSION:-not installed}."
 
-# PySide6's Android deploy command checks these host-side packages before it
-# starts provisioning/building. Install them for the host interpreter that runs it.
-ANDROID_REQUIREMENTS="$("$PY" -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
-[[ -f "$ANDROID_REQUIREMENTS" ]] || fail "PySide6 Android requirements file not found: $ANDROID_REQUIREMENTS"
-"$PY" -m pip install --user --disable-pip-version-check -r "$ANDROID_REQUIREMENTS"
+# PySide6 deploy has an additional upstream requirements file.
+PYSIDE_PACKAGE_DIR="$("$PY" -c 'import PySide6; from pathlib import Path; print(Path(next(iter(PySide6.__path__))))')"
+PYSIDE_DEPLOY_REQUIREMENTS="$PYSIDE_PACKAGE_DIR/scripts/requirements-android.txt"
+[[ -f "$PYSIDE_DEPLOY_REQUIREMENTS" ]] || fail "PySide6 Android deploy requirements not found: $PYSIDE_DEPLOY_REQUIREMENTS"
+"$PY" -m pip install --user --disable-pip-version-check -r "$PYSIDE_DEPLOY_REQUIREMENTS"
 
 DEPLOY="$(command -v pyside6-android-deploy || true)"
 [[ -n "$DEPLOY" && -x "$DEPLOY" ]] || fail "pyside6-android-deploy is missing from PATH. Install PySide6==$EXPECTED_PYSIDE with --user."
@@ -105,17 +103,8 @@ for cmd in git curl sha256sum unzip; do command -v "$cmd" >/dev/null 2>&1 || fai
 [[ -f "$APP_DIR/main.py" && -f "$APP_DIR/android_backend.py" && -f "$APP_DIR/ui/qml/Android.qml" ]] || fail "Android app is incomplete. Required: main.py, android_backend.py, ui/qml/Android.qml."
 [[ -f "$APP_DIR/pysidedeploy.spec" ]] || fail "Missing pysidedeploy.spec."
 
-# Make sure Buildozer is already available for the wrapper below. The deploy tool
-# also declares buildozer/Cython in pysidedeploy.spec; this is a safe preinstall.
-if ! command -v buildozer >/dev/null 2>&1; then
-  "$PY" -m pip install --user --upgrade buildozer Cython
-fi
+# Build dependencies are installed from android_app/requirements-android.txt above.
 
-# python-for-android deliberately installs host requirements with pip --user.
-# Run this build with the normal host interpreter, never from a virtualenv.
-"$PY" -m pip install --user --disable-pip-version-check \
-  appdirs "colorama>=0.3.3" jinja2 "sh>=2,<3.0; sys_platform!=\"win32\"" \
-  meson ninja build toml packaging setuptools "wheel~=0.43.0"
 
 # Official Qt for Python Android wheels, pinned by SHA-256.
 WHEEL_DIR="$HOME/.cache/jarvis/android-wheels/$EXPECTED_PYSIDE/$ABI"
