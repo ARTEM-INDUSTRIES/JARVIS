@@ -136,26 +136,6 @@ ApplicationWindow {
                 }
 
                 ToolButton {
-                    text: "HOLO"
-                    onClicked: jarvis.openHolographicMode()
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Открыть пространственный HUD"
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#8FEAFF"
-                        font.pixelSize: 10
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        radius: 9
-                        color: parent.down ? "#17445A" : "#0D2636"
-                        border.color: "#286B83"
-                    }
-                }
-
-                ToolButton {
                     text: "НАСТРОЙКИ"
                     onClicked: { panel.page = "settings"; panel.open() }
                     contentItem: Text {
