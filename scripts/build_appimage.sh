@@ -42,7 +42,7 @@ extra = [
 for d in ("voices", "wakewords", "assets"):
     if Path(d).is_dir():
         extra.append(f"--include-data-dir={d}={d}")
-for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "ddgs", "onnxruntime"):
+for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "onnxruntime"):
     extra.append(f"--include-package={package}")
 
 c["nuitka"]["extra_args"] = " ".join(extra)
