@@ -98,11 +98,15 @@ class AdminAuditTests(unittest.TestCase):
             self.assertNotIn("session_id", events[0])
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
-    def test_audit_rejects_multiline_or_oversized_labels(self):
+    def test_audit_sanitizes_multiline_and_rejects_oversized_labels(self):
         with tempfile.TemporaryDirectory() as directory:
-            log = AdminAuditLog(Path(directory) / "audit.jsonl")
-            with self.assertRaises(ValueError):
-                log.record("action\\nforged", "success", role=AdminRole.USER)
+            path = Path(directory) / "audit.jsonl"
+            log = AdminAuditLog(path)
+            log.record("action
+forged", "success", role=AdminRole.USER)
+            event = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(event["action"], "action forged")
+            self.assertNotIn("\\n", event["action"])
             with self.assertRaises(ValueError):
                 log.record("x" * 81, "success", role=AdminRole.USER)
 
