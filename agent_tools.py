@@ -81,7 +81,8 @@ def schema(name, description, properties, required):
 TOOLS = [
     schema("platform_info", "Определить ОС и список реально доступных возможностей Jarvis. Вызывай при вопросах о системных действиях.", {}, []),
     schema("read_file", "Прочитать файл в JarvisWorkspace или каталоге проекта Jarvis.", {"path": {"type": "string"}}, ["path"]),
-    schema("write_file", "Создать или полностью записать файл. Обязательно используй эту функцию для создания файлов.", {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    schema("write_file", "Создать или полностью записать локальный файл в JarvisWorkspace. Используй для обычного локального создания.", {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    schema("save_cloud_file", "Сохранить текстовый файл в приватное облачное хранилище Supabase Storage. Используй ТОЛЬКО если пользователь явно попросил сохранить в облако, Supabase или удалённое хранилище. Путь задаётся внутри настроенного bucket; перезапись существующего объекта запрещена.", {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
     schema("edit_file", "Заменить точный фрагмент существующего файла.", {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}, "replace_all": {"type": "boolean"}}, ["path", "old_text", "new_text"]),
     schema("append_file", "Добавить текст в конец существующего файла.", {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
     schema("list_files", "Показать файлы и папки. Используй вместо OS-specific dir/ls.", {"path": {"type": "string"}}, []),
@@ -498,7 +499,25 @@ def queue_approval(key, kind, args, description):
     )
 
 
-def execute(name, args, workspace):
+def save_cloud_file(args, storage):
+    if storage is None:
+        return "Облачное хранилище не подключено к голосовому агенту."
+    bucket = os.environ.get("JARVIS_STORAGE_BUCKET", "").strip()
+    if not bucket:
+        return "Не задан JARVIS_STORAGE_BUCKET в локальном .env."
+    object_path = str(args.get("path", "")).strip()
+    if not object_path:
+        return "Не задано имя файла для облачного сохранения."
+    content = str(args.get("content", ""))
+    try:
+        stored_path = storage.upload_text(bucket, object_path, content)
+    except Exception as exc:
+        log.warning("Cloud file upload failed (%s): %s", type(exc).__name__, exc)
+        return f"ОШИБКА облачного сохранения: {type(exc).__name__}: {exc}"
+    return f"[OK_CLOUD_WRITE] Файл загружен и подтверждён Supabase Storage: {stored_path}."
+
+
+def execute(name, args, workspace, storage=None):
     workspace = Path(workspace).expanduser().resolve()
     key = str(workspace)
     args = args if isinstance(args, dict) else {}
@@ -509,6 +528,8 @@ def execute(name, args, workspace):
             return read_file(args, workspace)
         if name == "write_file":
             return write_file(args, workspace)
+        if name == "save_cloud_file":
+            return save_cloud_file(args, storage)
         if name == "edit_file":
             return edit_file(args, workspace)
         if name == "append_file":
@@ -585,7 +606,7 @@ def _add_platform_context(history):
     history.insert(0, {"role": "system", "content": context})
 
 
-def agent_chat(messages, llm, workspace):
+def agent_chat(messages, llm, workspace, storage=None):
     history = [dict(message) for message in messages]
     workspace = Path(workspace).expanduser().resolve()
     key = str(workspace)
@@ -674,11 +695,12 @@ def agent_chat(messages, llm, workspace):
                 except json.JSONDecodeError as exc:
                     history.append({"role": "tool", "tool_name": name, "content": f"ОШИБКА JSON аргументов: {exc}"})
                     continue
-            if name in {"read_file", "write_file", "edit_file", "append_file", "list_files", "search_files"}:
+            if name in {"read_file", "write_file", "edit_file", "append_file", "list_files", "search_files", "save_cloud_file"}:
                 file_tool_called = True
-            result = str(execute(name, args, workspace))
-            if result.startswith("[OK_WRITE]"):
+            result = str(execute(name, args, workspace, storage=storage))
+            if result.startswith(("[OK_WRITE]", "[OK_CLOUD_WRITE]")):
                 write_verified = True
-            log.info("Tool %s args=%s result=%s", name, args, result[:500])
+            safe_args = {"path": args.get("path")} if name == "save_cloud_file" else args
+            log.info("Tool %s args=%s result=%s", name, safe_args, result[:500])
             history.append({"role": "tool", "tool_name": name, "content": result})
     return "Достигнут предел шагов агента. Последнее действие не считаю завершённым без проверки."
