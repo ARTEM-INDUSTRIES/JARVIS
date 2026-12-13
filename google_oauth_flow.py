@@ -1,7 +1,6 @@
 """Google desktop OAuth 2.0 Authorization Code + PKCE flow."""
 import base64
 import hashlib
-import json
 import secrets
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -79,13 +78,5 @@ def authenticate_google(client_id, timeout=180):
     if not token:
         raise GoogleOIDCError("Google не вернул ID token.")
 
-    identity = verify_google_id_token(token, client_id)
-    try:
-        payload = token.split(".")[1]
-        payload += "=" * (-len(payload) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload))
-    except Exception as exc:
-        raise GoogleOIDCError("Некорректный ID token.") from exc
-    if not secrets.compare_digest(str(claims.get("nonce", "")), nonce):
-        raise GoogleOIDCError("OIDC nonce не совпадает.")
-    return identity
+    return verify_google_id_token(token, client_id, expected_nonce=nonce)
+
