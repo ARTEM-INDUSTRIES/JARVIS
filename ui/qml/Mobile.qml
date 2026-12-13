@@ -738,7 +738,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: jarvis.adminController.isOwner
                                   ? "Владелец подтверждён. Административная сессия активна."
-                                  : "Войдите через Google. При первой настройке первый подтверждённый аккаунт закрепится владельцем этого компьютера."
+                                  : "Войдите через Google. После входа здесь появится Google subject; роль OWNER назначается только сервером Supabase."
                             color: "#91ADBC"
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
@@ -749,6 +749,33 @@ ApplicationWindow {
                             color: "#D6A36B"
                             font.pixelSize: 9
                             wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: jarvis.adminController.googleSubject.length > 0
+                            text: "Google subject — стабильный ID аккаунта (не email). Добавь его в секрет JARVIS_OWNER_GOOGLE_SUB в Supabase."
+                            color: "#91ADBC"
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: jarvis.adminController.googleSubject.length > 0
+                            TextField {
+                                Layout.fillWidth: true
+                                text: jarvis.adminController.googleSubject
+                                readOnly: true
+                                selectByMouse: true
+                                color: "#E2F4FC"
+                                font.pixelSize: 10
+                                background: Rectangle { radius: 8; color: "#0B1722"; border.color: "#285168" }
+                            }
+                            Button {
+                                text: "КОПИРОВАТЬ"
+                                onClicked: jarvis.adminController.copyGoogleSubject()
+                                background: Rectangle { radius: 8; color: parent.down ? "#15516A" : "#12374A"; border.color: "#2D718B" }
+                                contentItem: Text { text: parent.text; color: "#DDF8FF"; font.pixelSize: 8; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
                         }
                         RowLayout {
                             Layout.fillWidth: true
