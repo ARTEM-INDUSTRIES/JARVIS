@@ -844,7 +844,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: jarvis.adminController.isOwner
                                   ? "Владелец подтверждён. Административная сессия активна."
-                                  : "Войдите через Google, чтобы получить доступ к возможностям владельца JARVIS."
+                                  : "Войдите через Google. При первой настройке первый подтверждённый аккаунт закрепится владельцем этого компьютера."
                             color: "#91ADBC"
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
@@ -860,7 +860,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Button {
                                 Layout.fillWidth: true
-                                text: jarvis.adminController.isOwner ? "ВЫЙТИ ИЗ ADMIN MODE" : "ВОЙТИ ЧЕРЕЗ GOOGLE"
+                                text: jarvis.adminController.authInProgress ? "ОЖИДАНИЕ GOOGLE…" : jarvis.adminController.isOwner ? "ВЫЙТИ ИЗ ADMIN MODE" : "ВОЙТИ ЧЕРЕЗ GOOGLE"
+                                enabled: !jarvis.adminController.authInProgress
                                 onClicked: {
                                     if (jarvis.adminController.isOwner)
                                         jarvis.adminController.logout()
