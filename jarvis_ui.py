@@ -639,11 +639,6 @@ def launch_qml(app, cfg, args):
     )
     tray.show()
 
-    # Restore a saved Google session silently via OS Keyring, then verify the
-    # fresh ID token and OWNER/USER role with the trusted server. First run uses OAuth.
-    if backend._admin_controller.googleConfigured:
-        QTimer.singleShot(1200, backend._admin_controller.beginGoogleSignIn)
-
     def sync_mute_action(muted):
         blocker = QSignalBlocker(mute_action)
         mute_action.setChecked(bool(muted))
