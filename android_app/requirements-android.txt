@@ -1,0 +1,16 @@
+# Host-side Python dependencies for building the Jarvis Android APK.
+# Android SDK, NDK and Java are provisioned separately by build-apk.sh.
+PySide6==6.12.1
+buildozer
+Cython
+appdirs
+colorama>=0.3.3
+jinja2
+sh>=2,<3.0; sys_platform != "win32"
+meson
+ninja
+build
+toml
+packaging
+setuptools
+wheel~=0.43.0
