@@ -775,9 +775,8 @@ ApplicationWindow {
                 }
                 Button {
                     Layout.fillWidth: true
-                    text: "ПРОДОЛЖИТЬ С GOOGLE"
-                    enabled: jarvis.adminController.googleConfigured && !jarvis.adminController.isOwner
-                    onClicked: jarvis.adminController.beginGoogleSignIn()
+                    text: "GOOGLE OIDC · ПОДКЛЮЧЕНИЕ В РАБОТЕ"
+                    enabled: false
                     background: Rectangle { radius: 10; color: parent.enabled ? "#12374A" : "#182630"; border.color: "#2D718B" }
                     contentItem: Text { text: parent.text; color: parent.enabled ? "#DDF8FF" : "#78909D"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
