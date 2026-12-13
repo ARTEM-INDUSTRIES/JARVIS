@@ -7,3 +7,4 @@ requests>=2.31,<3
 numpy>=1.26,<3
 sounddevice>=0.4.6,<1
 google-auth>=2.30,<3
+keyring>=25,<26
