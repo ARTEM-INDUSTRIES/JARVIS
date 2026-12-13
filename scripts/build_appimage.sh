@@ -182,7 +182,9 @@ StartupNotify=true
 DESKTOP
 cp "$APPDIR/usr/share/applications/jarvis.desktop" "$APPDIR/jarvis.desktop"
 
-APPIMAGETOOL="$ROOT/dist/appimagetool-x86_64.AppImage"
+TOOL_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/jarvis"
+mkdir -p "$TOOL_CACHE"
+APPIMAGETOOL="$TOOL_CACHE/appimagetool-x86_64.AppImage"
 if [[ ! -x "$APPIMAGETOOL" ]]; then
   APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage}"
   DOWNLOAD_TMP="$(mktemp "${TMPDIR:-/tmp}/appimagetool.XXXXXX")"
