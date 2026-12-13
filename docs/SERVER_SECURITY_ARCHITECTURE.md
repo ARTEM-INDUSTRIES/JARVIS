@@ -36,6 +36,8 @@ From the repository root, after linking the intended Supabase project:
 ```sh
 supabase secrets set JARVIS_GOOGLE_CLIENT_ID=YOUR_GOOGLE_CLIENT_ID
 supabase secrets set JARVIS_OWNER_GOOGLE_SUB=YOUR_GOOGLE_SUB
+supabase secrets set SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+supabase secrets set JARVIS_STORAGE_BUCKET=jarvis-files
 supabase functions deploy jarvis-auth --no-verify-jwt
 supabase functions deploy jarvis-storage --no-verify-jwt
 ```
