@@ -97,7 +97,7 @@ extra = [
 for directory in ("voices", "wakewords", "assets"):
     if Path(directory).is_dir():
         extra.append(f"--include-data-dir={directory}={directory}")
-for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "onnxruntime"):
+for package in ("openwakeword", "faster_whisper", "av", "piper", "sounddevice", "onnxruntime"):
     extra.append(f"--include-package={package}")
 
 config["nuitka"]["extra_args"] = " ".join(extra)
