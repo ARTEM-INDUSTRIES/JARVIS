@@ -12,10 +12,6 @@ from admin_core import AdminAuditLog, AdminRole
 from google_oauth_flow import GoogleOAuthError, authenticate_google
 
 
-KEYRING_SERVICE = "jarvis.desktop.google.oauth"
-KEYRING_ACCOUNT_PREFIX = "refresh-token:"
-
-
 class AdminController(QObject):
     roleChanged = Signal()
     statusChanged = Signal()
