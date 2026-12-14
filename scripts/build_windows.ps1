@@ -49,6 +49,13 @@ foreach ($File in @('_internal/config.yaml', '_internal/ui/qml/Desktop.qml')) {
     }
 }
 
+$env:QT_QPA_PLATFORM = 'offscreen'
+& $Exe --config (Join-Path $AppDir '_internal/config.yaml') --demo --check-qml
+if ($LASTEXITCODE -ne 0) {
+    throw 'Packaged Windows QML smoke test failed.'
+}
+Remove-Item Env:\QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+
 $ReleaseDir = Join-Path $Root 'dist/release'
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 $Zip = Join-Path $ReleaseDir 'Jarvis-Windows-x64.zip'
