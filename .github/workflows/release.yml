@@ -3,6 +3,8 @@ name: Jarvis Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -79,6 +81,7 @@ jobs:
           retention-days: 30
 
   build-android-apk:
+    if: github.event_name != 'pull_request'
     name: Build Android ARM64 APK
     runs-on: ubuntu-22.04
     timeout-minutes: 240
