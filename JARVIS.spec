@@ -44,7 +44,7 @@ for package in (
     hiddenimports += package_hidden
 
 a = Analysis(
-    ["jarvis_ui.py"],
+    ["buddy.py"],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
