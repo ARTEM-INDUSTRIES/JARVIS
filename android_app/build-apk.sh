@@ -558,7 +558,7 @@ for root in roots:
             source = source[:block_start] + migrated + source[block_end:]
             legacy_count = 1
 
-source, count = copy_pattern.subn(
+        source, count = copy_pattern.subn(
             lambda match: replacement.format(indent=match.group("indent")),
             source,
         )
