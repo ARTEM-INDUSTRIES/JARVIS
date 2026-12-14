@@ -9,9 +9,9 @@ icon = /home/artem/.local/lib/python3.14/site-packages/PySide6/scripts/deploy_li
 android_packages = buildozer,Cython
 
 [qt]
-modules = Core,Gui,Network,Qml,QuickControls2,QuickLayouts
+modules = Core,Gui,Network,Qml,Quick,QuickControls2,QuickLayouts
 qml_files = ui/qml/Android.qml
-excluded_qml_plugins = QtCharts,QtQuick,QtQuick3D,QtSensors,QtTest,QtWebEngine
+excluded_qml_plugins = QtCharts,QtQuick3D,QtSensors,QtTest,QtWebEngine
 
 [android]
 arch = aarch64
