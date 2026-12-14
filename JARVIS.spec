@@ -12,6 +12,7 @@ ROOT = Path(SPECPATH)
 datas = [
     (str(ROOT / "config.yaml"), "."),
     (str(ROOT / "ui" / "qml"), "ui/qml"),
+    (str(ROOT / "commands"), "commands"),
 ]
 for directory in ("voices", "wakewords", "assets"):
     source = ROOT / directory
@@ -25,6 +26,7 @@ hiddenimports = [
     "piper",
     "piper.voice",
     "sounddevice",
+    "ddgs",
 ]
 
 # Qt's QML runtime, platform plugins and translations must travel with the app.
@@ -37,6 +39,8 @@ for package in (
     "onnxruntime",
     "piper",
     "sounddevice",
+    "av",
+    "ddgs",
 ):
     package_datas, package_binaries, package_hidden = collect_all(package)
     datas += package_datas
