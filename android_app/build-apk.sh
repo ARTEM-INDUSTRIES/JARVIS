@@ -562,6 +562,7 @@ for root in roots:
             lambda match: replacement.format(indent=match.group("indent")),
             source,
         )
+        count += legacy_count
         if "quick_layouts_binding.is_file()" not in source or re.search(
             r"shutil\.copyfile\(\s*lib_dir\.parent\.parent\s*/\s*f?['\"]QtQuickLayouts\.abi3\.so['\"]",
             source,
