@@ -29,7 +29,7 @@ required_script = [
     '"$DEPLOY" --config-file',
     "--extra-modules=Quick,QuickControls2,QuickLayouts,Network",
     "QSvgRenderer",
-    "docs" / "icon.svg",
+    'icon_source = app_dir.parent / "docs" / "icon.svg"',
     "jarvis-android-icon.png",
     "Generated portable Android deployment spec",
 ]
