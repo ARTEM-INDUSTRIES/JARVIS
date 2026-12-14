@@ -104,6 +104,29 @@ export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 JAVA_MAJOR="$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n 's/.*version \"\([0-9][0-9]*\).*/\1/p' | head -1)"
 [[ -n "$JAVA_MAJOR" && "$JAVA_MAJOR" -ge 17 ]] || fail "JDK 17+ is required at JAVA_HOME=$JAVA_HOME; found Java ${JAVA_MAJOR:-unknown}."
+# python-for-android builds native recipes such as libffi from source.
+# Its libffi autogen.sh calls autoreconf; fail before provisioning/building if
+# the host autotools toolchain is incomplete.
+HOST_BUILD_TOOLS=(autoreconf automake autopoint libtoolize pkg-config make gcc g++)
+MISSING_BUILD_TOOLS=()
+for cmd in "${HOST_BUILD_TOOLS[@]}"; do
+  command -v "$cmd" >/dev/null 2>&1 || MISSING_BUILD_TOOLS+=("$cmd")
+done
+if ((${#MISSING_BUILD_TOOLS[@]} > 0)); then
+  printf 'ERROR: Missing Android host build tools: %s\n' "${MISSING_BUILD_TOOLS[*]}" >&2
+  cat >&2 <<'INSTALL_TOOLS'
+Install the native build prerequisites, then rerun this script:
+  Ubuntu/Debian:
+    sudo apt update
+    sudo apt install -y build-essential autoconf automake autopoint libtool pkg-config
+  Arch Linux:
+    sudo pacman -S --needed base-devel autoconf automake libtool pkgconf
+
+On Ubuntu, the missing autoreconf executable is supplied by the autoconf package.
+INSTALL_TOOLS
+  exit 1
+fi
+
 for cmd in git curl sha256sum unzip; do command -v "$cmd" >/dev/null 2>&1 || fail "Missing command: $cmd"; done
 
 [[ -f "$APP_DIR/main.py" && -f "$APP_DIR/android_backend.py" && -f "$APP_DIR/ui/qml/Android.qml" ]] || fail "Android app is incomplete. Required: main.py, android_backend.py, ui/qml/Android.qml."
