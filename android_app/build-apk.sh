@@ -79,6 +79,53 @@ PYSIDE_DEPLOY_REQUIREMENTS="$PYSIDE_PACKAGE_DIR/scripts/requirements-android.txt
 [[ -f "$PYSIDE_DEPLOY_REQUIREMENTS" ]] || fail "PySide6 Android deploy requirements not found: $PYSIDE_DEPLOY_REQUIREMENTS"
 "$PY" -m pip install --user --disable-pip-version-check -r "$PYSIDE_DEPLOY_REQUIREMENTS"
 
+# pyside6-android-deploy regenerates its PySide6 recipe from this template
+# during every deployment. Patch the template itself, not only the generated
+# deployment/recipes copy, so --force cannot restore the unconditional copy.
+PYSIDE_RECIPE_TEMPLATE="$PYSIDE_PACKAGE_DIR/scripts/deploy_lib/android/recipes/PySide6/__init__.tmpl.py"
+[[ -f "$PYSIDE_RECIPE_TEMPLATE" ]] || fail "PySide6 Android recipe template not found: $PYSIDE_RECIPE_TEMPLATE"
+"$PY" - "$PYSIDE_RECIPE_TEMPLATE" <<'PATCH_PYSIDE_RECIPE_TEMPLATE'
+from pathlib import Path
+import re
+import sys
+
+template = Path(sys.argv[1])
+source = template.read_text(encoding="utf-8")
+guard_marker = 'if module == "QuickLayouts" and not qt_module_binding.is_file():'
+if guard_marker not in source:
+    pattern = re.compile(
+        r'''(?msx)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+            lib_dir\.parent\.parent\s*/\s*f?["']Qt\{\{\s*module\s*\}\}\.abi3\.so["']\s*,\s*
+            Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']Qt\{\{\s*module\s*\}\}\.abi3\.so["']\s*
+            \)'''
+    )
+    replacement = (
+        '__INDENT__qt_module_binding = lib_dir.parent.parent / f"Qt{{ module }}.abi3.so"\n'
+        '__INDENT__if module == "QuickLayouts" and not qt_module_binding.is_file():\n'
+        '__INDENT__    info("Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel")\n'
+        '__INDENT__else:\n'
+        '__INDENT__    shutil.copyfile(\n'
+        '__INDENT__        qt_module_binding,\n'
+        '__INDENT__        Path(self.ctx.get_libs_dir(arch.arch)) / qt_module_binding.name,\n'
+        '__INDENT__    )'
+    )
+    updated, count = pattern.subn(
+        lambda match: replacement.replace("__INDENT__", match.group("indent")),
+        source,
+    )
+    if count != 1:
+        raise SystemExit(
+            f"Expected exactly one generated Qt module copy statement in {template}; found {count}. "
+            "Refusing to build with an unpatched PySide6 recipe template."
+        )
+    template.write_text(updated, encoding="utf-8")
+    print(f"Patched generated PySide6 Android recipe template: {template}")
+else:
+    if 'qt_module_binding.is_file()' not in source:
+        raise SystemExit(f"Incomplete QuickLayouts guard in PySide6 recipe template: {template}")
+    print(f"PySide6 Android recipe template already handles optional QuickLayouts binding: {template}")
+PATCH_PYSIDE_RECIPE_TEMPLATE
+
 DEPLOY="$(command -v pyside6-android-deploy || true)"
 [[ -n "$DEPLOY" && -x "$DEPLOY" ]] || fail "pyside6-android-deploy is missing from PATH. Install PySide6==$EXPECTED_PYSIDE with --user."
 
