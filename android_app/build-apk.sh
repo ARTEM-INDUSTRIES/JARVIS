@@ -661,7 +661,7 @@ PATCH_ANDROID_SKIP_UPDATE
   --name Jarvis \
   --wheel-pyside="$PYSIDE_WHEEL" \
   --wheel-shiboken="$SHIBOKEN_WHEEL" \
-  --extra-modules=QuickControls2,QuickLayouts,Network \
+  --extra-modules=Quick,QuickControls2,QuickLayouts,Network \
   --force \
   --keep-deployment-files \
   --verbose
