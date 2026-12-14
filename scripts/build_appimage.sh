@@ -31,6 +31,9 @@ BUNDLE="$ROOT/dist/Jarvis"
 [[ -f "$BUNDLE/_internal/config.yaml" ]] || { echo "[ERROR] config.yaml missing from bundle" >&2; exit 3; }
 [[ -f "$BUNDLE/_internal/ui/qml/Desktop.qml" ]] || { echo "[ERROR] Desktop.qml missing from bundle" >&2; exit 3; }
 
+echo "[TEST] Loading the frozen QML application offscreen"
+QT_QPA_PLATFORM=offscreen "$BUNDLE/Jarvis" --config "$BUNDLE/_internal/config.yaml" --demo --check-qml
+
 APPDIR="$ROOT/dist/Jarvis.AppDir"
 mkdir -p "$APPDIR/usr/lib/jarvis" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
 cp -a "$BUNDLE/." "$APPDIR/usr/lib/jarvis/"
