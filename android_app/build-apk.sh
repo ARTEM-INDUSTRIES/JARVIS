@@ -91,6 +91,68 @@ import sys
 
 template = Path(sys.argv[1])
 source = template.read_text(encoding="utf-8")
+jinja_marker = '{% if module == "QuickLayouts" -%}'
+quicklayouts_block = (
+    '__INDENT__{% if module == "QuickLayouts" -%}  # noqa: E999\n'
+    '__INDENT__quick_layouts_binding = lib_dir.parent.parent / "QtQuickLayouts.abi3.so"\n'
+    '__INDENT__if quick_layouts_binding.is_file():\n'
+    '__INDENT__    shutil.copyfile(\n'
+    '__INDENT__        quick_layouts_binding,\n'
+    '__INDENT__        Path(self.ctx.get_libs_dir(arch.arch)) / quick_layouts_binding.name,\n'
+    '__INDENT__    )\n'
+    '__INDENT__else:\n'
+    '__INDENT__    info("Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel")\n'
+    '__INDENT__{% else %}  # noqa: E999\n'
+    '__INDENT__shutil.copyfile(lib_dir.parent.parent / f"Qt{{{{ module }}}}.abi3.so",\n'
+    '__INDENT__                Path(self.ctx.get_libs_dir(arch.arch)) / f"Qt{{{{ module }}}}.abi3.so")\n'
+    '__INDENT__{% endif %}  # noqa: E999\n'
+)
+
+if jinja_marker in source:
+    if 'if module == "QuickLayouts" and not qt_module_binding.is_file()' in source:
+        raise SystemExit(f"Obsolete runtime module check remains in {template}")
+    if 'quick_layouts_binding.is_file()' not in source:
+        raise SystemExit(f"Incomplete QuickLayouts Jinja branch in {template}")
+    print(f"PySide6 Android recipe template already has the Jinja QuickLayouts guard: {template}")
+else:
+    # Repair the earlier broken patch if this host already has it installed.
+    old_runtime_start = 'qt_module_binding = lib_dir.parent.parent / f"Qt{{ module }}.abi3.so"'
+    if old_runtime_start in source:
+        block_start = source.index(old_runtime_start)
+        qml_marker = '{% if module == "Qml" -%}'
+        block_end = source.find(qml_marker, block_start)
+        if block_end < 0:
+            raise SystemExit(f"Could not find end of obsolete QuickLayouts template block in {template}")
+        line_start = source.rfind("\n", 0, block_start) + 1
+        indent = re.match(r"[ \t]*", source[line_start:block_start]).group(0)
+        source = source[:line_start] + quicklayouts_block.replace("__INDENT__", indent) + source[block_end:]
+        template.write_text(source, encoding="utf-8")
+        print(f"Repaired previously patched PySide6 Android recipe template: {template}")
+    else:
+        pattern = re.compile(
+            r'''(?msx)^(?P<indent>[ \t]*)shutil\.copyfile\(\s*
+                lib_dir\.parent\.parent\s*/\s*f?["']Qt\{\{\s*module\s*\}\}\.abi3\.so["']\s*,\s*
+                Path\(self\.ctx\.get_libs_dir\(arch\.arch\)\)\s*/\s*f?["']Qt\{\{\s*module\s*\}\}\.abi3\.so["']\s*
+                \)'''
+        )
+        updated, count = pattern.subn(
+            lambda match: quicklayouts_block.replace("__INDENT__", match.group("indent")),
+            source,
+        )
+        if count != 1:
+            raise SystemExit(
+                f"Expected exactly one generated Qt module copy statement in {template}; found {count}. "
+                "Refusing to build with an unpatched PySide6 recipe template."
+            )
+        template.write_text(updated, encoding="utf-8")
+        print(f"Patched generated PySide6 Android recipe template: {template}")
+PATCH_PYSIDE_RECIPE_TEMPLATE'
+from pathlib import Path
+import re
+import sys
+
+template = Path(sys.argv[1])
+source = template.read_text(encoding="utf-8")
 guard_marker = 'if module == "QuickLayouts" and not qt_module_binding.is_file():'
 if guard_marker not in source:
     pattern = re.compile(
