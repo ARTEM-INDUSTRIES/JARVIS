@@ -37,8 +37,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r desktop-build-requirements.txt
-      - name: Validate source tree
-        run: bash scripts/ci_validate.sh
+      - name: Validate desktop source files
+        run: |
+          python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
+          test -f ui/qml/Desktop.qml
       - name: Build AppImage with PyInstaller
         run: bash scripts/build_appimage.sh
       - uses: actions/upload-artifact@v4
