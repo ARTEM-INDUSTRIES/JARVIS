@@ -70,6 +70,9 @@ fi
 if [[ -d "$APP/_internal/commands" && ! -d "$CONFIG_DIR/commands" ]]; then
   cp -a "$APP/_internal/commands" "$CONFIG_DIR/commands"
 fi
+if [[ -d "$APP/_internal/voices" && ! -d "$CONFIG_DIR/voices" ]]; then
+  cp -a "$APP/_internal/voices" "$CONFIG_DIR/voices"
+fi
 exec "$APP/Jarvis" --config "$CONFIG" "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
