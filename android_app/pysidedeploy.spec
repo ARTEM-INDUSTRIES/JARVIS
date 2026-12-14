@@ -3,7 +3,7 @@ title = Jarvis
 project_dir = .
 input_file = main.py
 exec_directory = .
-icon = /home/artem/.local/lib/python3.14/site-packages/PySide6/scripts/deploy_lib/pyside_icon.jpg
+icon = /home/artem/.local/lib/python3.12/site-packages/PySide6/scripts/deploy_lib/pyside_icon.jpg
 
 [python]
 android_packages = buildozer,Cython
@@ -25,6 +25,6 @@ ndk_path = /home/artem/.pyside6_android_deploy/android-ndk/android-ndk-r28c
 sdk_path = /home/artem/.pyside6_android_deploy/android-sdk
 arch = aarch64
 local_libs = plugins_platforms_qtforandroid
-jars_dir = /home/artem/desktop-ai-buddy-sha256/android_app/deployment/jar/PySide6/jar
-recipe_dir = /home/artem/desktop-ai-buddy-sha256/android_app/deployment/recipes
+jars_dir = /home/artem/my_dir/projects/Python/JARVIS/android_app/deployment/jar/PySide6/jar
+recipe_dir = /home/artem/my_dir/projects/Python/JARVIS/android_app/deployment/recipes
 

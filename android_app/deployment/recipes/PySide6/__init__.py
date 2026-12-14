@@ -53,31 +53,40 @@ class PySideRecipe(PythonRecipe):
                         Path(self.ctx.get_libs_dir(arch.arch)) / "libpyside6.abi3.so")
 
           # noqa: E999
+          # noqa: E999
         shutil.copyfile(lib_dir.parent.parent / f"QtCore.abi3.so",
-                        Path(self.ctx.get_libs_dir(arch.arch)) / "QtCore.abi3.so")
+                        Path(self.ctx.get_libs_dir(arch.arch)) / f"QtCore.abi3.so")
+          # noqa: E999
+  # noqa: E999
           # noqa: E999
           # noqa: E999
         shutil.copyfile(lib_dir.parent.parent / f"QtGui.abi3.so",
-                        Path(self.ctx.get_libs_dir(arch.arch)) / "QtGui.abi3.so")
+                        Path(self.ctx.get_libs_dir(arch.arch)) / f"QtGui.abi3.so")
+          # noqa: E999
+  # noqa: E999
           # noqa: E999
           # noqa: E999
         shutil.copyfile(lib_dir.parent.parent / f"QtNetwork.abi3.so",
-                        Path(self.ctx.get_libs_dir(arch.arch)) / "QtNetwork.abi3.so")
+                        Path(self.ctx.get_libs_dir(arch.arch)) / f"QtNetwork.abi3.so")
+          # noqa: E999
+  # noqa: E999
           # noqa: E999
           # noqa: E999
         shutil.copyfile(lib_dir.parent.parent / f"QtQml.abi3.so",
-                        Path(self.ctx.get_libs_dir(arch.arch)) / "QtQml.abi3.so")
-        # noqa: E999
+                        Path(self.ctx.get_libs_dir(arch.arch)) / f"QtQml.abi3.so")
+          # noqa: E999
+# noqa: E999
         shutil.copyfile(lib_dir.parent.parent / "libpyside6qml.abi3.so",
                         Path(self.ctx.get_libs_dir(arch.arch)) / "libpyside6qml.abi3.so")
           # noqa: E999
           # noqa: E999
+          # noqa: E999
         shutil.copyfile(lib_dir.parent.parent / f"QtQuickControls2.abi3.so",
-                        Path(self.ctx.get_libs_dir(arch.arch)) / "QtQuickControls2.abi3.so")
+                        Path(self.ctx.get_libs_dir(arch.arch)) / f"QtQuickControls2.abi3.so")
           # noqa: E999
+  # noqa: E999
           # noqa: E999
-        # Some official Android wheels ship the Qt Quick Layouts runtime
-        # without the optional Python extension binding. Copy it only when present.
+        # noqa: E999
         quick_layouts_binding = lib_dir.parent.parent / "QtQuickLayouts.abi3.so"
         if quick_layouts_binding.is_file():
             shutil.copyfile(
@@ -87,6 +96,7 @@ class PySideRecipe(PythonRecipe):
         else:
             info("Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel")
           # noqa: E999
+  # noqa: E999
           # noqa: E999
 
           # noqa: E999

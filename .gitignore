@@ -5,6 +5,7 @@ __pycache__/
 venv/
 dist/
 build/
+*.spec
 # Downloaded by setup.sh (Piper voices are 60+ MB each)
 voices/
 
