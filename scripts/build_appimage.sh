@@ -64,6 +64,9 @@ if [[ ! -f "$CONFIG" ]]; then
   mkdir -p "$CONFIG_DIR"
   cp "$APP/_internal/config.yaml" "$CONFIG"
 fi
+if [[ -d "$APP/_internal/commands" && ! -d "$CONFIG_DIR/commands" ]]; then
+  cp -a "$APP/_internal/commands" "$CONFIG_DIR/commands"
+fi
 exec "$APP/Jarvis" --config "$CONFIG" "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
