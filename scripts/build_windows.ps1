@@ -6,6 +6,7 @@ $Python = (Get-Command python -ErrorAction Stop).Source
 Write-Host "=== JARVIS Windows / PyInstaller build ==="
 
 $Required = @(
+    'buddy.py',
     'jarvis_ui.py',
     'brain.py',
     'agent_tools.py',
@@ -26,7 +27,7 @@ foreach ($Path in @('dist', 'build')) {
     }
 }
 
-& $Python -m py_compile jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
+& $Python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
 if ($LASTEXITCODE -ne 0) {
     throw 'Python syntax validation failed.'
 }
