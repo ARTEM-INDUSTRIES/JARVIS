@@ -329,7 +329,7 @@ GET_RECIPE_DIR
   exit 1
 }
 echo "Patching the active python-for-android recipe directory: $RECIPE_DIR"
-P4A_RECIPES="$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes"
+P4A_RECIPES="$HOME/.buildozer/android/platform/python-for-android/pythonforandroid/recipes"
 "$PY" - "$RECIPE_DIR" "$P4A_RECIPES" <<'PATCH_RECIPE'
 from pathlib import Path
 import re
@@ -428,7 +428,7 @@ cd "$APP_DIR"
 # pyside6-android-deploy invokes Buildozer as "python -m buildozer", which
 # bypasses the executable wrapper above. Therefore patch and invalidate the
 # recipe cache here, before the deploy tool imports python-for-android recipes.
-"$PY" - "$APP_DIR/deployment/recipes" "$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" <<'PATCH_ACTIVE_RECIPES'
+"$PY" - "$APP_DIR/deployment/recipes" "$HOME/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" "$APP_DIR/.buildozer/android/platform/python-for-android/pythonforandroid/recipes" <<'PATCH_ACTIVE_RECIPES'
 from pathlib import Path
 import re
 import shutil
