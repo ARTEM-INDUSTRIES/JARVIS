@@ -300,12 +300,14 @@ fi
 echo "Using stable Android Build-Tools $STABLE_BUILD_TOOLS (preview auto-update disabled)."
 
 # Point deployment at the toolchain provisioned for this runner/user.
-"$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" <<'PATCH_DEPLOY_PATHS'
+"$PY" - "$APP_DIR/pysidedeploy.spec" "$HOME/.pyside6_android_deploy" "$APP_DIR" "$PYSIDE_PACKAGE_DIR" <<'PATCH_DEPLOY_PATHS'
 from configparser import ConfigParser
 from pathlib import Path
 import sys
 
-spec, toolchain_root, app_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+spec, toolchain_root, app_dir, pyside_package_dir = (
+    Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
+)
 config = ConfigParser(interpolation=None)
 config.read(spec, encoding="utf-8")
 if not config.has_section("buildozer"):
@@ -315,9 +317,23 @@ buildozer["ndk_path"] = str(toolchain_root / "android-ndk" / "android-ndk-r28c")
 buildozer["sdk_path"] = str(toolchain_root / "android-sdk")
 buildozer["recipe_dir"] = str(app_dir / "deployment" / "recipes")
 buildozer["jars_dir"] = str(app_dir / "deployment" / "jar" / "PySide6" / "jar")
+
+# The checked-in deploy spec may contain an absolute icon path from a
+# different Python minor version (for example site-packages/python3.14).
+# Resolve the icon from the PySide6 package selected by the current $PY.
+if not config.has_section("app"):
+    config.add_section("app")
+pyside_icon = pyside_package_dir / "scripts" / "deploy_lib" / "pyside_icon.jpg"
+if not pyside_icon.is_file():
+    raise SystemExit(
+        f"PySide6 deploy icon is missing from the active package: {pyside_icon}"
+    )
+config["app"]["icon"] = str(pyside_icon)
+
 with spec.open("w", encoding="utf-8") as stream:
     config.write(stream)
 print(f"Using Android SDK/NDK provisioned under {toolchain_root}")
+print(f"Using PySide6 deploy icon: {pyside_icon}")
 PATCH_DEPLOY_PATHS
 
 # Intercept the deploy tool's Buildozer invocation so the Android application
