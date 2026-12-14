@@ -148,7 +148,7 @@ The exact resource requirements depend on the selected language model and speech
 5. Start the application using the current desktop entry point:
 
    ```bash
-   python jarvis_ui.py
+   python buddy.py
    ```
 
    If you are working with the compatibility/legacy entry point, use:
@@ -277,7 +277,8 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for branch and commit conventions.
 
 | Path | Purpose |
 |---|---|
-| `jarvis_ui.py` | Current desktop GUI entry point |
+| `buddy.py` | Desktop application entry point |
+| `jarvis_ui.py` | QML UI and backend implementation |
 | `buddy.py` | Compatibility/legacy application entry point |
 | `brain.py` | Assistant conversation and voice-processing logic |
 | `agent_tools.py` | File, web, command, service, and package-manager tools |
