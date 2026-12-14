@@ -12,11 +12,11 @@ PY="$(command -v "$PY" 2>/dev/null || true)"
 }
 PY="$(cd -- "$(dirname -- "$PY")" && pwd)/$(basename -- "$PY")"
 
-for file in jarvis_ui.py brain.py agent_tools.py platform_adapter.py config.yaml JARVIS.spec ui/qml/Desktop.qml ui/qml/Mobile.qml; do
+for file in buddy.py jarvis_ui.py brain.py agent_tools.py platform_adapter.py config.yaml JARVIS.spec ui/qml/Desktop.qml ui/qml/Mobile.qml; do
   [[ -f "$file" ]] || { echo "[ERROR] Missing required file: $file" >&2; exit 2; }
 done
 
-"$PY" -m py_compile jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
+"$PY" -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py
 rm -rf -- dist build
 
 echo "[BUILD] Creating Linux onedir bundle with PyInstaller"
