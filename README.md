@@ -46,19 +46,19 @@ Some features depend on the operating system, installed services, model availabi
 | Platform | Release artifact | Status and notes |
 |---|---|---|
 | Linux x86_64 | `Jarvis-Linux-x86_64.AppImage` | Desktop build. Uses the Linux platform adapter. |
-| Windows x64 | `Jarvis-Windows-x64.zip` | Standalone application package. Extract the complete ZIP before launching `Jarvis.exe`; keep the accompanying runtime files together. |
+| Windows x64 | `Jarvis-Windows-x64.zip` | PyInstaller onedir package. Extract the complete ZIP before launching `Jarvis.exe`; keep the `_internal` directory alongside it. |
 | Android ARM64 | `Jarvis-Android-arm64-debug.apk` | Debug APK for testing/sideloading. Not a Play Store release. Android has restricted system-tool access. |
 
 The Android build does not provide arbitrary shell access, desktop service control, or desktop package-manager operations. For computer-management tasks from Android, the application may need to connect to a Jarvis Core running on a desktop.
 
 ## Download
 
-Download the latest available builds from **[GitHub Releases](https://github.com/artemkolba321-spec/JARVIS/releases)**.
+Download the latest available builds from **[GitHub Releases](https://github.com/ARTEM-INDUSTRIES/JARVIS/releases)**.
 
 Choose the artifact for your platform:
 
 - **Linux:** download the AppImage, make it executable, and launch it.
-- **Windows:** download and extract the complete ZIP archive, then run `Jarvis.exe` from the extracted directory. Do not move the EXE away from its bundled runtime files.
+- **Windows:** download and extract the complete ZIP archive, then run `Jarvis.exe` from the extracted `Jarvis` directory. Do not move the EXE away from its `_internal` runtime directory.
 - **Android:** download the ARM64 debug APK and install it using Android's supported sideloading flow. Android may ask you to allow installation from the app used to open the APK.
 
 Only download release files from this repository. Because releases are experimental, review release notes before upgrading.
@@ -89,7 +89,7 @@ Text-to-speech
 Speakers
 ```
 
-The desktop interface is implemented with PySide6 and QML. The assistant logic and tool implementations are kept separate from platform-specific behavior. The Android client has its own entry point and backend, with a more restrictive capability set.
+The desktop interface is implemented with PySide6 and QML. PyInstaller bundles the Python runtime, PySide6/Qt libraries, QML modules, and native Python dependencies into desktop releases. The assistant logic and tool implementations are kept separate from platform-specific behavior. The Android client has its own entry point and backend, with a more restrictive capability set.
 
 ## Requirements
 
@@ -118,7 +118,7 @@ The exact resource requirements depend on the selected language model and speech
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/artemkolba321-spec/JARVIS.git
+   git clone https://github.com/ARTEM-INDUSTRIES/JARVIS.git
    cd JARVIS
    ```
 
@@ -148,7 +148,7 @@ The exact resource requirements depend on the selected language model and speech
 5. Start the application using the current desktop entry point:
 
    ```bash
-   python jarvis_ui.py
+   python buddy.py
    ```
 
    If you are working with the compatibility/legacy entry point, use:
@@ -199,6 +199,7 @@ ollama pull qwen3:8b
 JARVIS starts Ollama automatically in the background when the application launches; you do not need to start Ollama yourself. If you use another model, select it in the JARVIS application interface in the language-model settings. JARVIS will synchronize the selected model with `config.yaml` automatically; do not edit the configuration file manually for this.
 
 Any alternative model **must support tool/function calling through Ollama**. JARVIS needs this capability to invoke its tools, including tools for interacting with the filesystem. A model that only generates ordinary text is not sufficient for full JARVIS functionality.
+
 - **Text-to-speech:** voice model and speaking speed.
 - **Assistant personality:** language, tone, and behavior instructions.
 
@@ -218,31 +219,31 @@ JARVIS can interact with files and, on supported desktop platforms, run commands
 
 ## Build
 
-Release builds are automated with GitHub Actions. The current build matrix is documented in [`BUILD_MATRIX.md`](BUILD_MATRIX.md).
+Desktop release builds use PyInstaller through the shared `JARVIS.spec` configuration.
 
 ### Linux AppImage
 
-The Linux workflow uses Ubuntu 22.04, Python 3.11, PySide6 deployment tooling/Nuitka, and AppImageTool.
-
-The main build script is:
+The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller, and AppImageTool:
 
 ```bash
+python -m pip install -r desktop-build-requirements.txt
 bash scripts/build_appimage.sh
 ```
 
 ### Windows standalone ZIP
 
-The Windows workflow uses Windows Server 2022 and the Visual Studio 2022 MSVC toolchain. It runs:
+The Windows workflow uses Windows Server 2022 and PyInstaller:
 
 ```powershell
+python -m pip install -r desktop-build-requirements.txt
 .\scripts\build_windows.ps1
 ```
 
-The output is `dist/release/Jarvis-Windows-x64.zip`. The ZIP contains the executable and its runtime files; distribute the whole archive, not the EXE by itself.
+The output is `dist/release/Jarvis-Windows-x64.zip`. The ZIP contains `Jarvis.exe` and the complete `_internal` runtime directory; distribute the whole archive, not the EXE by itself.
 
 ### Android ARM64 APK
 
-The Android workflow uses Ubuntu 22.04, JDK 17, PySide6 Android deployment tooling, and the Android SDK/NDK toolchain. The build script is:
+The Android workflow remains separate and uses Ubuntu 22.04, JDK 17, PySide6 Android deployment tooling, and the Android SDK/NDK toolchain:
 
 ```bash
 bash android_app/build-apk.sh
@@ -254,12 +255,12 @@ The current pipeline produces a debug APK for ARM64 testing/sideloading.
 
 The GitHub Actions workflow builds the supported platform artifacts and publishes a GitHub Release for version tags matching `v*`.
 
-The release pipeline is designed to:
+The release pipeline:
 
-1. Validate the source and build Linux, Windows, and Android targets.
-2. Stop before publication if any required platform build fails.
-3. Collect the artifacts produced by the successful build jobs.
-4. Create or update the GitHub Release for the version tag and attach the platform files.
+1. Validates the source and builds Linux, Windows, and Android targets.
+2. Stops before publication if any required platform build fails.
+3. Collects the artifacts produced by the successful build jobs.
+4. Creates or updates the GitHub Release for the version tag and attaches the platform files.
 
 Use version tags such as `v0.2.0` for release builds. Release notes are generated from categorized commit subjects:
 
@@ -270,19 +271,20 @@ Use version tags such as `v0.2.0` for release builds. Release notes are generate
 | `improve:` | Improved |
 | `perf:` | Improved |
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branch and commit conventions.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for branch and commit conventions.
 
 ## Project structure
 
 | Path | Purpose |
 |---|---|
-| `jarvis_ui.py` | Current desktop GUI entry point |
+| `buddy.py` | Desktop application entry point |
+| `jarvis_ui.py` | QML UI and backend implementation |
 | `buddy.py` | Compatibility/legacy application entry point |
 | `brain.py` | Assistant conversation and voice-processing logic |
 | `agent_tools.py` | File, web, command, service, and package-manager tools |
 | `weather.py` | OpenWeatherMap client and local API-key storage |
 | `platform_adapter.py` | OS detection and platform-specific capabilities/command handling |
-| `jarvis_remote_api.py` | Remote/core API functionality |
+| `desktop/jarvis_remote_api.py` | Remote/core API functionality |
 | `eyes.py` | Legacy animated-eyes interface component |
 | `config.yaml` | Main assistant configuration |
 | `ui/qml/` | Desktop and mobile QML interface |
@@ -293,9 +295,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for branch and commit conventions.
 
 ## Troubleshooting
 
-### Windows ZIP contains another ZIP
+### Windows ZIP contents
 
-The expected release archive is `Jarvis-Windows-x64.zip`. Extract it once. The extracted directory should contain `Jarvis.exe` and the accompanying runtime files. If you see another ZIP instead of the application files, verify that you downloaded the asset named `Jarvis-Windows-x64.zip` from this repository's Releases page and report the release version and archive listing in an issue.
+Extract the complete `Jarvis-Windows-x64.zip` archive. The extracted `Jarvis` directory must contain `Jarvis.exe` and its `_internal` directory. Do not move the EXE by itself.
 
 ### JARVIS cannot hear the wake word
 
@@ -318,8 +320,8 @@ Check the platform capability information. Some tools are intentionally unavaila
 ### Build fails
 
 - Read the first failing step in the GitHub Actions log.
-- Check that the required build dependencies and toolchain versions match the workflow.
-- For Windows, verify that the MSVC environment is initialized and `dumpbin` is available.
+- Check that the required build dependencies and Python version match the workflow.
+- For Linux, verify that the AppImageTool download is available and that required host libraries are installed.
 - For Android, check the JDK, SDK/NDK provisioning, and PySide6 Android deployment logs.
 
 ## Contributing
