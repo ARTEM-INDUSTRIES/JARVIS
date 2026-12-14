@@ -197,7 +197,35 @@ fi
 for cmd in git curl sha256sum unzip; do command -v "$cmd" >/dev/null 2>&1 || fail "Missing command: $cmd"; done
 
 [[ -f "$APP_DIR/main.py" && -f "$APP_DIR/android_backend.py" && -f "$APP_DIR/ui/qml/Android.qml" ]] || fail "Android app is incomplete. Required: main.py, android_backend.py, ui/qml/Android.qml."
-[[ -f "$APP_DIR/pysidedeploy.spec" ]] || fail "Missing pysidedeploy.spec."
+
+# pysidedeploy.spec is a generated, machine-local file and is intentionally
+# not tracked by Git. Recreate a clean portable default whenever it is absent.
+if [[ ! -f "$APP_DIR/pysidedeploy.spec" ]]; then
+  cat > "$APP_DIR/pysidedeploy.spec" <<'DEPLOY_SPEC'
+[app]
+title = Jarvis
+project_dir = .
+input_file = main.py
+exec_directory = .
+icon = assets/jarvis-android-icon.png
+
+[python]
+android_packages = buildozer,Cython
+
+[qt]
+modules = Core,Gui,Network,Qml,Quick,QuickControls2,QuickLayouts
+qml_files = ui/qml/Android.qml
+excluded_qml_plugins = QtCharts,QtQuick3D,QtSensors,QtTest,QtWebEngine
+
+[android]
+arch = aarch64
+plugins = platforms_qtforandroid
+
+[buildozer]
+mode = debug
+DEPLOY_SPEC
+  echo "Generated portable Android deployment spec: $APP_DIR/pysidedeploy.spec"
+fi
 
 # Build dependencies are installed from android_app/requirements-android.txt above.
 
@@ -318,22 +346,39 @@ buildozer["sdk_path"] = str(toolchain_root / "android-sdk")
 buildozer["recipe_dir"] = str(app_dir / "deployment" / "recipes")
 buildozer["jars_dir"] = str(app_dir / "deployment" / "jar" / "PySide6" / "jar")
 
-# The checked-in deploy spec may contain an absolute icon path from a
-# different Python minor version (for example site-packages/python3.14).
-# Resolve the icon from the PySide6 package selected by the current $PY.
+# Render the repository's JARVIS brand mark as a real PNG launcher icon.
+# Buildozer/Android packaging expects a raster icon; do not fall back to the
+# generic PySide6 logo or to an absolute path from a developer's workstation.
 if not config.has_section("app"):
     config.add_section("app")
-pyside_icon = pyside_package_dir / "scripts" / "deploy_lib" / "pyside_icon.jpg"
-if not pyside_icon.is_file():
-    raise SystemExit(
-        f"PySide6 deploy icon is missing from the active package: {pyside_icon}"
-    )
-config["app"]["icon"] = str(pyside_icon)
+icon_source = app_dir.parent / "docs" / "icon.svg"
+icon_output = app_dir / "assets" / "jarvis-android-icon.png"
+if not icon_source.is_file():
+    raise SystemExit(f"JARVIS brand icon is missing: {icon_source}")
+icon_output.parent.mkdir(parents=True, exist_ok=True)
+
+try:
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+except Exception as exc:
+    raise SystemExit(f"Could not load PySide6 SVG renderer to create launcher icon: {exc}")
+renderer = QSvgRenderer(str(icon_source))
+if not renderer.isValid():
+    raise SystemExit(f"Invalid JARVIS SVG icon: {icon_source}")
+image = QImage(512, 512, QImage.Format.Format_RGBA8888)
+image.fill(Qt.GlobalColor.transparent)
+painter = QPainter(image)
+renderer.render(painter, QRectF(0, 0, 512, 512))
+painter.end()
+if not image.save(str(icon_output), "PNG"):
+    raise SystemExit(f"Could not write Android launcher icon: {icon_output}")
+config["app"]["icon"] = str(icon_output.resolve())
 
 with spec.open("w", encoding="utf-8") as stream:
     config.write(stream)
 print(f"Using Android SDK/NDK provisioned under {toolchain_root}")
-print(f"Using PySide6 deploy icon: {pyside_icon}")
+print(f"Using JARVIS Android launcher icon: {icon_output}")
 PATCH_DEPLOY_PATHS
 
 # Intercept the deploy tool's Buildozer invocation so the Android application
