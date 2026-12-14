@@ -103,8 +103,8 @@ quicklayouts_block = (
     '__INDENT__else:\n'
     '__INDENT__    info("Skipping optional QtQuickLayouts Python binding; Qt runtime libraries were copied from the wheel")\n'
     '__INDENT__{% else %}  # noqa: E999\n'
-    '__INDENT__shutil.copyfile(lib_dir.parent.parent / f"Qt{{{{ module }}}}.abi3.so",\n'
-    '__INDENT__                Path(self.ctx.get_libs_dir(arch.arch)) / f"Qt{{{{ module }}}}.abi3.so")\n'
+    '__INDENT__shutil.copyfile(lib_dir.parent.parent / f"Qt{{ module }}.abi3.so",\n'
+    '__INDENT__                Path(self.ctx.get_libs_dir(arch.arch)) / f"Qt{{ module }}.abi3.so")\n'
     '__INDENT__{% endif %}  # noqa: E999\n'
 )
 
