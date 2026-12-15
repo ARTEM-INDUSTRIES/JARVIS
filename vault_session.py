@@ -29,9 +29,12 @@ class VaultMemoryTree:
 
     @staticmethod
     def _path(path: str) -> str:
-        value = str(path).replace("\\", "/").strip("/")
+        raw = str(path).replace("\\", "/")
+        if raw.startswith("/") or "\\0" in raw or (len(raw) >= 2 and raw[1] == ":"):
+            raise VaultTreeError("Недопустимый абсолютный путь внутри хранилища.")
+        value = raw.rstrip("/")
         parsed = PurePosixPath(value)
-        if parsed.is_absolute() or any(p in {"", ".", ".."} for p in parsed.parts):
+        if any(p in {"", ".", ".."} for p in parsed.parts):
             if value:
                 raise VaultTreeError("Недопустимый путь внутри хранилища.")
         return parsed.as_posix() if value else ""
@@ -172,12 +175,18 @@ class VaultMemoryTree:
     def from_zip(cls, payload: bytes, *, max_bytes: int = 512 * 1024 * 1024):
         tree = cls(max_bytes=max_bytes)
         total = 0
+        seen = set()
         with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
+            if len(archive.infolist()) > 100000:
+                raise VaultTreeError("В хранилище слишком много объектов.")
             for info in archive.infolist():
                 name = info.filename.replace("\\", "/").rstrip("/")
                 if not name:
                     continue
                 path = cls._path(name)
+                if path in seen:
+                    raise VaultTreeError("Архив содержит повторяющиеся пути.")
+                seen.add(path)
                 if (info.external_attr >> 16) & 0o170000 == 0o120000:
                     raise VaultTreeError("Символические ссылки в хранилище запрещены.")
                 if info.is_dir():
