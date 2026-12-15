@@ -48,13 +48,6 @@ fi
 
 chmod +x run.sh
 if [[ "$(uname -s)" == "Linux" ]]; then
-  if ldconfig -p 2>/dev/null | grep -q 'libfuse.so.2'; then
-    chmod +x install_vault_integration.sh
-    ./install_vault_integration.sh
-  else
-    echo "Для открытия .jvault двойным щелчком установи FUSE 2 и shared-mime-info."
-    echo "Arch Linux: sudo pacman -S fuse2 shared-mime-info"
-    echo "После установки запусти: ./install_vault_integration.sh"
-  fi
+  echo "Интеграция открытия .jvault отключена. Для удаления старой ассоциации запусти: ./uninstall_vault_integration.sh"
 fi
 say "Done! Start your buddy with:  ./run.sh   (or ./run.sh --demo to just see the eyes)"
