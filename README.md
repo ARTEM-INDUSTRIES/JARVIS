@@ -34,7 +34,6 @@ The project currently targets **Linux x86_64**, **Windows x64**, and **Android A
 - **File operations** — list, search, read, write, and edit files in the permitted workspace/project locations.
 - **Computer tools** — run supported commands and interact with services or package managers on supported desktop platforms, subject to platform capabilities and permissions.
 - **System-tray controls** — control the desktop assistant and mute/disable microphone listening from its interface or tray integration where supported.
-- **Linux JARVIS Vault (experimental)** — open `.jvault` folders directly from the file manager, edit them through a writable FUSE mount, and automatically save/unmount after five minutes with no open file/directory handles.
 - **Configurable models and voice** — adjust the language model, speech-recognition model, voice, and assistant personality.
 - **Morning Show** — a YAML-triggered spoken briefing with OpenWeatherMap weather, clothing advice, and headlines from configured RSS/Atom feeds.
 - **To-Do List** — a persistent task list with voice commands, a desktop window, and a mobile modal synchronized through the authenticated Jarvis Core API.
@@ -160,19 +159,17 @@ The exact resource requirements depend on the selected language model and speech
 
 The Android client is maintained separately under `android_app/`; see [Build](#build) for the automated Android build pipeline.
 
-## JARVIS Vault on Linux (experimental)
+## Encrypted folders
 
-The Linux source install can register `.jvault` files with the desktop environment. A double-click opens a separate masked password dialog and mounts the encrypted folder at `~/JarvisVault/<name>`. The mounted folder is writable. After the final file-manager handles close, JARVIS waits five minutes, writes an authenticated encrypted snapshot, unmounts, and locks. If saving or unmounting fails, the in-memory working tree is retained and the operation is retried.
+JARVIS encrypts a selected folder into a `.jvault` file using a password. To access its contents, use JARVIS's normal decrypt command and choose where to restore the files. A `.jvault` file is not mounted as a virtual folder and is not opened by entering a password in the file manager.
 
-Requirements on Arch Linux:
+On Linux, if an older installation registered `.jvault` with the desktop environment, remove that association once:
 
 ```bash
-sudo pacman -S fuse2 shared-mime-info
+./uninstall_vault_integration.sh
 ```
 
-Then run the normal `./setup.sh` (or register the association with `./install_vault_integration.sh`). The Python dependency `fusepy` is installed from `requirements.txt`. Do not remove the original plaintext folder until you have tested opening, editing, closing, and reopening a test vault.
-
-This first file-manager integration is Linux/FUSE only. Windows double-click integration and WinFsp mounting are not implemented yet. Android does not support desktop mounting. The current snapshot implementation has a 512 MiB in-memory limit and Python cannot guarantee that plaintext memory is never paged to swap.
+Keep the original folder or a separate backup until you have successfully decrypted and checked the archive.
 
 ## Configuration
 
