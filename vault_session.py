@@ -217,6 +217,7 @@ class VaultSession:
         self._handles = 0
         self._deadline = None
         self._closed = False
+        self._locking = False
         self._condition = threading.Condition()
         self._thread = threading.Thread(target=self._timer, name="JarvisVaultLock", daemon=True)
         self._thread.start()
@@ -228,8 +229,8 @@ class VaultSession:
 
     def opened(self):
         with self._condition:
-            if self._closed:
-                raise VaultTreeError("Хранилище заблокировано.")
+            if self._closed or self._locking:
+                raise VaultTreeError("Хранилище блокируется или уже заблокировано.")
             self._handles += 1
             self._deadline = None
             self._condition.notify_all()
@@ -253,18 +254,26 @@ class VaultSession:
 
     def lock_now(self):
         with self._condition:
-            if self._closed:
+            if self._closed or self._locking:
                 return
             if self._handles:
                 raise VaultTreeError("Нельзя заблокировать: файлы ещё открыты.")
-        snapshot = self.tree.to_zip()
-        self.save_callback(snapshot)
-        self.tree.wipe()
-        with self._condition:
-            self._closed = True
+            self._locking = True
             self._deadline = None
-            self._condition.notify_all()
-        self.lock_callback()
+        try:
+            snapshot = self.tree.to_zip()
+            self.save_callback(snapshot)
+            self.tree.wipe()
+            with self._condition:
+                self._closed = True
+                self._locking = False
+                self._condition.notify_all()
+            self.lock_callback()
+        except Exception:
+            with self._condition:
+                self._locking = False
+                self._condition.notify_all()
+            raise
 
     def _timer(self):
         while True:
