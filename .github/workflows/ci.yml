@@ -43,6 +43,7 @@ jobs:
           python tests/check_android_project.py
           python tests/check_android_build_contract.py
           python tests/smoke_test_api.py desktop/jarvis_remote_api.py
+          python -m unittest discover -s tests -p 'test_passwordless_vault.py'
       - name: Upload Linux validation report
         if: always() && hashFiles('ci-report.txt') != ''
         uses: actions/upload-artifact@v4
