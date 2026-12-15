@@ -39,7 +39,7 @@ jobs:
       - name: Validate desktop, QML, adapter and Android project
         run: |
           bash scripts/ci_validate.sh
-          python -m py_compile todo_manager.py android_app/main.py android_app/android_backend.py desktop/jarvis_remote_api.py
+          python -m py_compile security_core.py vault_session.py vault_fuse.py vault_open.py todo_manager.py android_app/main.py android_app/android_backend.py desktop/jarvis_remote_api.py
           python tests/check_android_project.py
           python tests/check_android_build_contract.py
           python tests/smoke_test_api.py desktop/jarvis_remote_api.py
