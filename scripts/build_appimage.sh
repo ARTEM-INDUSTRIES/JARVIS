@@ -11,17 +11,20 @@ for f in buddy.py jarvis_ui.py brain.py agent_tools.py platform_adapter.py confi
   [[ -f "$f" ]] || { echo "Missing required file: $f" >&2; exit 2; }
 done
 
-# Generate/update the standard PySide deployment spec without overwriting
-# unrelated settings already maintained by the project.
+# Keep the developer-maintained spec untouched: build from a temporary copy.
 if [[ ! -f pysidedeploy.spec ]]; then
   "$DEPLOY" buddy.py --init
 fi
+BUILD_SPEC="$(mktemp "$ROOT/.pysidedeploy.appimage.XXXXXX.spec")"
+cp pysidedeploy.spec "$BUILD_SPEC"
+trap 'rm -f "$BUILD_SPEC"' EXIT
 
-"$PY" - <<'PY'
+"$PY" - "$BUILD_SPEC" <<'PY'
 from configparser import ConfigParser
 from pathlib import Path
 import os
-p = Path("pysidedeploy.spec")
+import sys
+p = Path(sys.argv[1])
 c = ConfigParser(interpolation=None)
 c.read(p, encoding="utf-8")
 for section in ("app", "python", "qt", "nuitka"):
@@ -37,7 +40,19 @@ extra = [
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
 ]
-for d in ("voices", "wakewords", "assets"):
+# The configured Piper voice is a required runtime asset, not an optional
+# directory that may silently disappear from a successful release build.
+import yaml
+config = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
+voice = Path(str((config.get("tts") or {}).get("voice", "")))
+if voice.is_absolute() or ".." in voice.parts or not voice.parts:
+    raise SystemExit(f"Unsafe or missing tts.voice path in config.yaml: {voice}")
+if not voice.is_file():
+    raise SystemExit(f"Required Piper voice is missing: {voice}. Download it before building.")
+if not Path(str(voice) + ".json").is_file():
+    raise SystemExit(f"Required Piper voice config is missing: {voice}.json")
+extra.append("--include-data-dir=voices=voices")
+for d in ("wakewords", "assets"):
     if Path(d).is_dir():
         extra.append(f"--include-data-dir={d}={d}")
 for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "ddgs", "onnxruntime"):
@@ -54,7 +69,8 @@ print("Prepared pysidedeploy.spec")
 PY
 
 rm -rf dist
-"$DEPLOY" -c pysidedeploy.spec --force --mode standalone
+mkdir -p dist
+"$DEPLOY" -c "$BUILD_SPEC" --force --mode standalone
 DIST_DIR="$(find dist -maxdepth 3 -type d -name '*.dist' -print -quit)"
 [[ -n "$DIST_DIR" && -d "$DIST_DIR" ]] || { echo 'Nuitka did not produce a *.dist directory.' >&2; exit 3; }
 BIN="$(find "$DIST_DIR" -maxdepth 1 -type f -name '*.bin' -print -quit)"
@@ -63,6 +79,14 @@ BIN="$(find "$DIST_DIR" -maxdepth 1 -type f -name '*.bin' -print -quit)"
 APPDIR="$ROOT/dist/Jarvis.AppDir"
 mkdir -p "$APPDIR/usr/lib/jarvis" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/512x512/apps"
 cp -a "$DIST_DIR"/. "$APPDIR/usr/lib/jarvis/"
+
+# Persist the configured voice path so AppRun can seed the user's runtime assets.
+"$PY" - <<'PYVOICE' > "$APPDIR/usr/lib/jarvis/.jarvis-voice-path"
+import yaml
+from pathlib import Path
+config = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
+print(config["tts"]["voice"])
+PYVOICE
 
 # Use the same simple brand mark already present in Desktop.qml's header (≋).
 ICON_SOURCE=""
@@ -113,8 +137,36 @@ HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP="$HERE/usr/lib/jarvis"
 BIN="$(find "$APP" -maxdepth 1 -type f -name '*.bin' -print -quit)"
 [[ -n "$BIN" ]] || { echo 'Jarvis executable not found inside AppImage.' >&2; exit 127; }
-CONFIG="$APP/config.yaml"
-[[ -f "$CONFIG" ]] || CONFIG="$HOME/.config/jarvis/config.yaml"
+# AppImage contents are read-only. Keep mutable settings in the user's
+# XDG config directory and seed them from the bundled template only once.
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/jarvis"
+CONFIG="$CONFIG_DIR/config.yaml"
+TEMPLATE="$APP/config.yaml"
+[[ -f "$TEMPLATE" ]] || { echo 'Bundled config.yaml is missing.' >&2; exit 78; }
+mkdir -p "$CONFIG_DIR"
+if [[ ! -f "$CONFIG" ]]; then
+  TMP_CONFIG="$(mktemp "$CONFIG_DIR/.config.yaml.XXXXXX")"
+  trap 'rm -f "$TMP_CONFIG"' EXIT
+  cp "$TEMPLATE" "$TMP_CONFIG"
+  chmod 600 "$TMP_CONFIG"
+  mv -n "$TMP_CONFIG" "$CONFIG"
+  rm -f "$TMP_CONFIG"
+  trap - EXIT
+fi
+# Brain resolves relative resource paths against the config directory. Copy
+# the bundled Piper model there once, so voice playback works outside the AppDir.
+VOICE_REL="$(cat "$APP/.jarvis-voice-path")"
+case "$VOICE_REL" in
+  voices/*.onnx) ;;
+  *) echo "Invalid bundled Piper voice path: $VOICE_REL" >&2; exit 78 ;;
+esac
+mkdir -p "$CONFIG_DIR/$(dirname "$VOICE_REL")"
+if [[ ! -s "$CONFIG_DIR/$VOICE_REL" ]]; then
+  cp "$APP/$VOICE_REL" "$CONFIG_DIR/$VOICE_REL"
+fi
+if [[ ! -s "$CONFIG_DIR/$VOICE_REL.json" ]]; then
+  cp "$APP/$VOICE_REL.json" "$CONFIG_DIR/$VOICE_REL.json"
+fi
 exec "$BIN" --config "$CONFIG" "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
@@ -146,4 +198,14 @@ OUT="$ROOT/dist/release/Jarvis-Linux-x86_64.AppImage"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APPDIR" "$OUT"
 chmod +x "$OUT"
 file "$OUT"
+# Smoke-check the produced artifact itself, not just the AppDir.
+EXTRACT_DIR="$(mktemp -d "$ROOT/dist/appimage-smoke.XXXXXX")"
+trap 'rm -rf "$EXTRACT_DIR"; rm -f "$BUILD_SPEC"' EXIT
+(
+  cd "$EXTRACT_DIR"
+  APPIMAGE_EXTRACT_AND_RUN=1 "$OUT" --appimage-extract >/dev/null
+)
+[[ -x "$EXTRACT_DIR/squashfs-root/AppRun" ]] || { echo 'AppImage extraction smoke test failed: AppRun missing.' >&2; exit 4; }
+[[ -f "$EXTRACT_DIR/squashfs-root/usr/share/applications/jarvis.desktop" ]] || { echo 'AppImage extraction smoke test failed: desktop entry missing.' >&2; exit 4; }
+echo "[OK] AppImage extraction smoke test passed"
 echo "[OK] AppImage: $OUT"
