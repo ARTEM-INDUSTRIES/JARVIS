@@ -10,14 +10,12 @@ from pathlib import Path
 # Configure file logging before creating Qt objects. Android's logcat is not
 # readily available to end users, so preserve startup failures in app storage.
 _LOGGER = logging.getLogger("jarvis.startup")
+_FAULT_FILE = None
 
 
-def _configure_startup_logging() -> Path | None:
+def _configure_startup_logging(data_dir: Path) -> Path | None:
+    global _FAULT_FILE
     try:
-        from PySide6.QtCore import QStandardPaths
-        data_dir = Path(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.AppDataLocation
-        ))
         data_dir.mkdir(parents=True, exist_ok=True)
         log_path = data_dir / "startup.log"
         handler = logging.FileHandler(log_path, encoding="utf-8")
@@ -27,7 +25,8 @@ def _configure_startup_logging() -> Path | None:
         root = logging.getLogger()
         root.setLevel(logging.INFO)
         root.addHandler(handler)
-        faulthandler.enable(file=open(data_dir / "python-fault.log", "a", buffering=1))
+        _FAULT_FILE = open(data_dir / "python-fault.log", "a", buffering=1)
+        faulthandler.enable(file=_FAULT_FILE)
         _LOGGER.info("=== JARVIS STARTUP ===")
         _LOGGER.info("Python: %s", sys.version)
         _LOGGER.info("Executable: %s", sys.executable)
@@ -42,7 +41,12 @@ def _configure_startup_logging() -> Path | None:
 
 
 def main() -> int:
-    log_path = _configure_startup_logging()
+    try:
+        from PySide6.QtCore import QStandardPaths
+        data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+    except BaseException:
+        data_dir = Path(os.environ.get("HOME", "/tmp")) / ".jarvis"
+    log_path = _configure_startup_logging(data_dir)
 
     def _uncaught_exception(exc_type, exc_value, exc_tb):
         _LOGGER.critical("Uncaught Python exception", exc_info=(exc_type, exc_value, exc_tb))
