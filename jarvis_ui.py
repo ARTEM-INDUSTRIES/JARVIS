@@ -302,7 +302,7 @@ class JarvisBackend(QObject):
 
     @Slot(str, str)
     def startVaultEncryption(self, kind, requested_name):
-        # Prefer an exact local match so a spoken name opens the password modal
+        # Prefer an exact local match so a spoken name selects the object
         # immediately, without an unnecessary file-picker dialog.
         requested = Path(requested_name).expanduser()
         candidates = []
