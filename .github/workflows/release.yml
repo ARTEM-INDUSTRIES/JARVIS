@@ -133,16 +133,16 @@ jobs:
             [[ -z "$SUBJECT" ]] && continue
 
             MESSAGE=$(echo "$SUBJECT" | sed -E \
-              's/^(feat|fix|improve|perf)(\\([^)]*\\))?:[[:space:]]*//')
+              's/^(feat|fix|improve|perf)(\([^)]*\))?:[[:space:]]*//')
 
             case "$SUBJECT" in
-              feat:*|feat\\(*\\):*)
+              feat:*|feat\(*\):*)
                 ADDED+=("$MESSAGE")
                 ;;
-              fix:*|fix\\(*\\):*)
+              fix:*|fix\(*\):*)
                 FIXED+=("$MESSAGE")
                 ;;
-              improve:*|improve\\(*\\):*|perf:*|perf\\(*\\):*)
+              improve:*|improve\(*\):*|perf:*|perf\(*\):*)
                 IMPROVED+=("$MESSAGE")
                 ;;
             esac
@@ -151,19 +151,19 @@ jobs:
           {
             if (("${#ADDED[@]}")); then
               echo "## Added"
-              printf -- '- %s\\n' "${ADDED[@]}"
+              printf -- '- %s\n' "${ADDED[@]}"
               echo
             fi
 
             if (("${#FIXED[@]}")); then
               echo "## Fixed"
-              printf -- '- %s\\n' "${FIXED[@]}"
+              printf -- '- %s\n' "${FIXED[@]}"
               echo
             fi
 
             if (("${#IMPROVED[@]}")); then
               echo "## Improved"
-              printf -- '- %s\\n' "${IMPROVED[@]}"
+              printf -- '- %s\n' "${IMPROVED[@]}"
               echo
             fi
           } > release-notes.md
