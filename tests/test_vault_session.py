@@ -44,7 +44,9 @@ class VaultMemoryTreeTests(unittest.TestCase):
             time.sleep(0.15)
             self.assertTrue(locked)
             self.assertEqual(len(saved), 1)
-            self.assertIn(b"after", saved[0])
+            import io, zipfile
+            with zipfile.ZipFile(io.BytesIO(saved[0])) as archive:
+                self.assertEqual(archive.read("note.txt"), b"after")
             with self.assertRaises(VaultTreeError):
                 tree.read("note.txt")
         finally:
