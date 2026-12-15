@@ -13,6 +13,7 @@ class VaultCoreTests(unittest.TestCase):
             source.write_text("Jarvis secret", encoding="utf-8")
             vault = encrypt_path(source, "correct horse battery staple", "file")
             self.assertTrue(source.exists())
+            source.unlink()  # simulate restoring after the user removes the original
             restored = decrypt_vault(vault, "correct horse battery staple")
             self.assertEqual(restored.read_text(encoding="utf-8"), "Jarvis secret")
 
@@ -24,6 +25,8 @@ class VaultCoreTests(unittest.TestCase):
             (folder / "nested" / "plans.txt").write_text("classified", encoding="utf-8")
             vault = encrypt_path(folder, "long password", "folder")
             self.assertTrue(folder.is_dir())
+            import shutil
+            shutil.rmtree(folder)  # originals are preserved by encryption; remove only for restore test
             restored = decrypt_vault(vault, "long password")
             self.assertEqual(
                 (restored / "nested" / "plans.txt").read_text(encoding="utf-8"),
@@ -36,6 +39,7 @@ class VaultCoreTests(unittest.TestCase):
             source = root / "secret.txt"
             source.write_text("secret", encoding="utf-8")
             vault = encrypt_path(source, "right password", "file")
+            source.unlink()
             with self.assertRaises(VaultError):
                 decrypt_vault(vault, "wrong password")
             self.assertFalse((root / "secret.txt").exists())
