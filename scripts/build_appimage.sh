@@ -80,6 +80,14 @@ APPDIR="$ROOT/dist/Jarvis.AppDir"
 mkdir -p "$APPDIR/usr/lib/jarvis" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/512x512/apps"
 cp -a "$DIST_DIR"/. "$APPDIR/usr/lib/jarvis/"
 
+# Persist the configured voice path so AppRun can seed the user's runtime assets.
+"$PY" - <<'PYVOICE' > "$APPDIR/usr/lib/jarvis/.jarvis-voice-path"
+import yaml
+from pathlib import Path
+config = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
+print(config["tts"]["voice"])
+PYVOICE
+
 # Use the same simple brand mark already present in Desktop.qml's header (≋).
 ICON_SOURCE=""
 for candidate in assets/jarvis.svg assets/icon.svg icons/jarvis.svg jarvis.svg; do
@@ -144,6 +152,20 @@ if [[ ! -f "$CONFIG" ]]; then
   mv -n "$TMP_CONFIG" "$CONFIG"
   rm -f "$TMP_CONFIG"
   trap - EXIT
+fi
+# Brain resolves relative resource paths against the config directory. Copy
+# the bundled Piper model there once, so voice playback works outside the AppDir.
+VOICE_REL="$(cat "$APP/.jarvis-voice-path")"
+case "$VOICE_REL" in
+  voices/*.onnx) ;;
+  *) echo "Invalid bundled Piper voice path: $VOICE_REL" >&2; exit 78 ;;
+esac
+mkdir -p "$CONFIG_DIR/$(dirname "$VOICE_REL")"
+if [[ ! -s "$CONFIG_DIR/$VOICE_REL" ]]; then
+  cp "$APP/$VOICE_REL" "$CONFIG_DIR/$VOICE_REL"
+fi
+if [[ ! -s "$CONFIG_DIR/$VOICE_REL.json" ]]; then
+  cp "$APP/$VOICE_REL.json" "$CONFIG_DIR/$VOICE_REL.json"
 fi
 exec "$BIN" --config "$CONFIG" "$@"
 RUN
