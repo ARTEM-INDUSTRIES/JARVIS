@@ -50,14 +50,65 @@ def _derive_key(password: str, salt: bytes, params: dict) -> bytes:
     )
 
 
+def _vault_key_dir() -> Path:
+    """Return JARVIS-owned key storage inside its workspace."""
+    key_dir = Path.home() / "JarvisWorkspace" / ".jarvis_vault_keys"
+    key_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        key_dir.chmod(0o700)
+    except OSError:
+        pass
+    return key_dir
+
+
+def _store_vault_key(key_id: str, key: bytes) -> None:
+    if not key_id.isalnum() or len(key_id) != 32:
+        raise VaultError("Некорректный идентификатор ключа.")
+    path = _vault_key_dir() / (key_id + ".key")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(key.hex().encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
+    except Exception:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _load_vault_key(key_id: str) -> bytes:
+    if not isinstance(key_id, str) or not key_id.isalnum() or len(key_id) != 32:
+        raise VaultError("Некорректный идентификатор ключа хранилища.")
+    path = _vault_key_dir() / (key_id + ".key")
+    try:
+        if path.is_symlink():
+            raise VaultError("Файл ключа не должен быть символической ссылкой.")
+        key = bytes.fromhex(path.read_text(encoding="ascii").strip())
+    except FileNotFoundError as exc:
+        raise VaultError("Ключ не найден в ~/JarvisWorkspace/.jarvis_vault_keys. Не удаляйте эту папку и сделайте её резервную копию.") from exc
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise VaultError("Не удалось прочитать ключ из рабочего пространства Jarvis.") from exc
+    if len(key) != KEY_SIZE:
+        raise VaultError("Файл ключа повреждён.")
+    return key
+
+
 def _write_encrypted_auto(source: Path, destination: Path, kind: str, original_name: str):
-    """Encrypt with a random key stored only in the OS credential store."""
+    """Encrypt with a random key stored in JARVIS's workspace."""
     key_id, key = uuid.uuid4().hex, os.urandom(KEY_SIZE)
-    try: keyring.set_password("JARVIS Vault", key_id, key.hex())
-    except Exception as exc:
-        raise VaultError("Системное хранилище ключей недоступно. Настройте Secret Service на Linux или Windows Credential Manager.") from exc
+    _store_vault_key(key_id, key)
     salt, nonce = os.urandom(SALT_SIZE), os.urandom(NONCE_SIZE)
-    header = {"version": VERSION, "kind": kind, "name": original_name, "kdf": "os-keyring", "key_id": key_id, "salt": salt.hex(), "cipher": "aes-256-gcm", "nonce": nonce.hex()}
+    header = {"version": VERSION, "kind": kind, "name": original_name, "kdf": "workspace-keyfile", "key_id": key_id, "salt": salt.hex(), "cipher": "aes-256-gcm", "nonce": nonce.hex()}
     header_bytes = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     prefix = MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes
     encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
@@ -73,8 +124,8 @@ def _write_encrypted_auto(source: Path, destination: Path, kind: str, original_n
     except Exception:
         try: os.unlink(temp_name)
         except OSError: pass
-        try: keyring.delete_password("JARVIS Vault", key_id)
-        except Exception: pass
+        try: (_vault_key_dir() / (key_id + ".key")).unlink()
+        except OSError: pass
         raise
 
 def encrypt_path_auto(path: str | Path, kind: str) -> Path:
@@ -208,7 +259,7 @@ def _read_header(stream):
         raise VaultError("Заголовок хранилища обрезан.")
     try:
         header = json.loads(header_bytes.decode("utf-8"))
-        if header["version"] != VERSION or header["kdf"] not in {"argon2id", "os-keyring"} or header["cipher"] != "aes-256-gcm":
+        if header["version"] != VERSION or header["kdf"] not in {"argon2id", "os-keyring", "workspace-keyfile"} or header["cipher"] != "aes-256-gcm":
             raise ValueError
         salt, nonce = bytes.fromhex(header["salt"]), bytes.fromhex(header["nonce"])
         if len(salt) != SALT_SIZE or len(nonce) != NONCE_SIZE:
@@ -224,14 +275,15 @@ def _decrypt_to_temp(vault: Path, password: str, temp_path: Path, header_out: di
     with vault.open("rb") as inp:
         header, prefix, salt, nonce = _read_header(inp)
         header_out.update(header)
-        if header["kdf"] == "os-keyring":
+        if header["kdf"] == "workspace-keyfile":
+            key = _load_vault_key(header.get("key_id"))
+        elif header["kdf"] == "os-keyring":
             key_id = header.get("key_id")
-            if not isinstance(key_id, str) or not key_id or len(key_id) > 128: raise VaultError("Некорректный идентификатор системного ключа.")
             try:
-                stored = keyring.get_password("JARVIS Vault", key_id)
+                stored = keyring.get_password("JARVIS Vault", key_id) if isinstance(key_id, str) else None
                 key = bytes.fromhex(stored) if stored else b""
-            except Exception as exc: raise VaultError("Не удалось получить ключ из системного хранилища учётных данных.") from exc
-            if len(key) != KEY_SIZE: raise VaultError("Ключ этого хранилища отсутствует в системном хранилище. Возможно, профиль пользователя был переустановлен.")
+            except Exception as exc: raise VaultError("Не удалось получить ключ старого хранилища из системного хранилища учётных данных.") from exc
+            if len(key) != KEY_SIZE: raise VaultError("Ключ старого хранилища отсутствует в системном хранилище.")
         else:
             params = header.get("kdf_params") or {}
             time_cost = int(params.get("time_cost", 0)); memory_kib = int(params.get("memory_kib", 0)); parallelism = int(params.get("parallelism", 0))
@@ -327,7 +379,7 @@ def decrypt_vault_auto(vault_path: str | Path, output_dir: str | Path | None = N
     vault = Path(vault_path).expanduser().resolve(strict=True)
     if not vault.is_file(): raise ValueError("Хранилище должно быть файлом.")
     with vault.open("rb") as stream: header, _, _, _ = _read_header(stream)
-    if header["kdf"] != "os-keyring": raise VaultError("Это старое хранилище с паролем. Для него требуется прежний пароль.")
+    if header["kdf"] not in {"os-keyring", "workspace-keyfile"}: raise VaultError("Это старое хранилище с паролем. Для него требуется прежний пароль.")
     name = Path(str(header.get("name", ""))).name
     if not name or name in {".", ".."}: raise VaultError("В хранилище указано некорректное имя объекта.")
     base = Path(output_dir).expanduser().resolve() if output_dir else vault.parent
