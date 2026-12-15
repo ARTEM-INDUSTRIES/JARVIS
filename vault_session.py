@@ -30,7 +30,7 @@ class VaultMemoryTree:
     @staticmethod
     def _path(path: str) -> str:
         raw = str(path).replace("\\", "/")
-        if raw.startswith("/") or "\\0" in raw or (len(raw) >= 2 and raw[1] == ":"):
+        if raw.startswith("/") or "\\x00" in raw or (len(raw) >= 2 and raw[1] == ":"):
             raise VaultTreeError("Недопустимый абсолютный путь внутри хранилища.")
         value = raw.rstrip("/")
         parsed = PurePosixPath(value)
