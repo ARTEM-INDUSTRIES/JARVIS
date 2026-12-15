@@ -161,15 +161,13 @@ The Android client is maintained separately under `android_app/`; see [Build](#b
 
 ## Encrypted folders
 
-JARVIS encrypts a selected folder into a `.jvault` file using a password. To access its contents, use JARVIS's normal decrypt command and choose where to restore the files. A `.jvault` file is not mounted as a virtual folder and is not opened by entering a password in the file manager.
+New JARVIS vaults are encrypted with AES-256-GCM using a random per-vault key stored in the operating system's credential store. Encryption and decryption do not ask the user for a password. Linux requires a working Secret Service provider (for example, GNOME Keyring); Windows uses the Windows credential-store backend supported by Python keyring.
 
-On Linux, if an older installation registered `.jvault` with the desktop environment, remove that association once:
+The key is not stored inside the `.jvault` file or beside it in plaintext. Keep the same OS user profile and back up the system credential store before reinstalling the OS or migrating to another computer. If the credential-store entry is lost, the vault cannot be recovered. Copying a new-format `.jvault` to another computer does not copy its key automatically.
 
-```bash
-bash uninstall_vault_integration.sh
-```
+Legacy password-based vaults remain supported by the legacy password APIs, but the normal JARVIS UI's passwordless decrypt action is for new OS-keyring vaults. To migrate an old vault, decrypt it with its original password using a compatible older build, then encrypt the restored source again with the current build.
 
-Keep the original folder or a separate backup until you have successfully decrypted and checked the archive.
+Encryption preserves the original source folder/file. Keep it or another backup until you have successfully restored and checked the vault.
 
 ## Configuration
 
