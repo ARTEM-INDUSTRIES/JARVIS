@@ -22,7 +22,7 @@ class VaultFuseOperations(Operations):
         with self._lock:
             handle = self._next_handle
             self._next_handle += 1
-            self._handles[handle] = (path, kind)
+            self._handles[handle] = (path, kind, 0)
         self.session.opened()
         return handle
 
@@ -74,7 +74,12 @@ class VaultFuseOperations(Operations):
                 self.tree.write(key, b"", truncate=True)
             else:
                 raise FuseOSError(errno.ENOENT)
-        return self._handle(key, "file")
+        handle = self._handle(key, "file")
+        if flags & os.O_TRUNC:
+            self.tree.truncate(key, 0)
+        with self._lock:
+            self._handles[handle] = (key, "file", flags)
+        return handle
 
     def create(self, path, mode, fi=None):
         key = path.lstrip("/")
@@ -102,10 +107,29 @@ class VaultFuseOperations(Operations):
                 entry = self._handles.get(fh)
             if entry is None:
                 raise FuseOSError(errno.EBADF)
+            if entry[2] & os.O_APPEND:
+                offset = self.tree.file_size(entry[0])
             self.tree.write(entry[0], data, offset=offset)
             return len(data)
         except Exception as exc:
             raise FuseOSError(errno.EIO) from exc
+
+    def setattr(self, path, attr, fh=None):
+        if "st_size" in attr:
+            return self.truncate(path, attr["st_size"], fh)
+        return self.getattr(path, fh)
+
+    def access(self, path, mode):
+        if not self.tree.exists(path.lstrip("/")):
+            raise FuseOSError(errno.ENOENT)
+        return 0
+
+    def statfs(self, path):
+        free = max(0, self.tree.max_bytes - self.tree.size)
+        return {"f_bsize": 4096, "f_frsize": 4096, "f_blocks": self.tree.max_bytes // 4096,
+                "f_bfree": free // 4096, "f_bavail": free // 4096,
+                "f_files": 100000, "f_ffree": 100000, "f_favail": 100000,
+                "f_namemax": 255}
 
     def truncate(self, path, length, fh=None):
         try:
