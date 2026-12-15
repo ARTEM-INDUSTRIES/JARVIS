@@ -74,9 +74,9 @@ class VaultFuseOperations(Operations):
                 self.tree.write(key, b"", truncate=True)
             else:
                 raise FuseOSError(errno.ENOENT)
-        handle = self._handle(key, "file")
         if flags & os.O_TRUNC:
             self.tree.truncate(key, 0)
+        handle = self._handle(key, "file")
         with self._lock:
             self._handles[handle] = (key, "file", flags)
         return handle
