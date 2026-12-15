@@ -141,6 +141,7 @@ class JarvisBackend(QObject):
     def __init__(self, bridge, cfg, config_path, todo_manager):
         super().__init__()
         self._cfg = cfg
+        self._bridge = bridge
         self._todo_manager = todo_manager
         self._config_path = Path(config_path).expanduser().resolve()
         self._mood = "sleepy"
@@ -271,6 +272,40 @@ class JarvisBackend(QObject):
         if message != self._settings_message:
             self._settings_message = str(message)
             self.settingsMessageChanged.emit()
+
+
+    @Slot(str, str)
+    def startVaultEncryption(self, kind, requested_name):
+        suggested = Path.home() / requested_name
+        start_dir = str(suggested if suggested.exists() else Path.home())
+        if kind == "folder":
+            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", start_dir)
+        else:
+            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", start_dir)
+        if not selected:
+            self._bridge.securityResult.emit(False, "Шифрование отменено.")
+            return
+        path = Path(selected)
+        dialog = VaultPasswordDialog(path.name, kind)
+        if dialog.exec() != QDialog.Accepted:
+            self._bridge.securityResult.emit(False, "Шифрование отменено.")
+            return
+        password, confirmation = dialog.get_password()
+        if not password:
+            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
+            self._bridge.securityResult.emit(False, "Пароль не введён.")
+            return
+        if password != confirmation:
+            QMessageBox.warning(None, "JARVIS SECURITY", "Пароли не совпадают.")
+            self._bridge.securityResult.emit(False, "Пароли не совпадают. Повторите попытку.")
+            return
+        try:
+            encrypted = encrypt_path(path, password, kind)
+            self._bridge.securityResult.emit(True, f"Объект успешно зашифрован: {encrypted.name}")
+        except Exception as exc:
+            log.exception("Vault encryption failed")
+            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\\n{exc}")
+            self._bridge.securityResult.emit(False, f"Не удалось зашифровать объект: {exc}")
 
     def _yaml_scalar(self, value):
         if value is None:
@@ -531,39 +566,7 @@ def launch_qml(app, cfg, args):
     todo_manager = TodoManager()
     backend = JarvisBackend(bridge, cfg, args.config, todo_manager)
 
-    def start_vault_encryption(kind, requested_name):
-        suggested = Path.home() / requested_name
-        start_dir = str(suggested if suggested.exists() else Path.home())
-        if kind == "folder":
-            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", start_dir)
-        else:
-            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", start_dir)
-        if not selected:
-            bridge.securityResult.emit(False, "Шифрование отменено.")
-            return
-        path = Path(selected)
-        dialog = VaultPasswordDialog(path.name, kind)
-        if dialog.exec() != QDialog.Accepted:
-            bridge.securityResult.emit(False, "Шифрование отменено.")
-            return
-        password, confirmation = dialog.get_password()
-        if not password:
-            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
-            bridge.securityResult.emit(False, "Пароль не введён.")
-            return
-        if password != confirmation:
-            QMessageBox.warning(None, "JARVIS SECURITY", "Пароли не совпадают.")
-            bridge.securityResult.emit(False, "Пароли не совпадают. Повторите попытку.")
-            return
-        try:
-            encrypted = encrypt_path(path, password, kind)
-            bridge.securityResult.emit(True, f"Объект успешно зашифрован: {encrypted.name}")
-        except Exception as exc:
-            log.exception("Vault encryption failed")
-            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\n{exc}")
-            bridge.securityResult.emit(False, f"Не удалось зашифровать объект: {exc}")
-
-    bridge.securityEncryptRequested.connect(start_vault_encryption)
+    bridge.securityEncryptRequested.connect(backend.startVaultEncryption)
     ui_variant = getattr(args, "ui", "desktop")
     qml_file = QML_FILES.get(ui_variant, QML_FILES["desktop"])
     if not qml_file.is_file():
