@@ -12,11 +12,13 @@ import yaml
 from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtWidgets import QMenu, QStyle, QSystemTrayIcon, QFileDialog
+from PySide6.QtWidgets import (QMenu, QStyle, QSystemTrayIcon, QFileDialog, QDialog,
+                               QLineEdit, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QMessageBox)
 
 from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
+from security_core import encrypt_path
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -33,6 +35,43 @@ class Bridge(QObject):
     shutdown = Signal()
     todoOpenRequested = Signal()
     todoChanged = Signal()
+
+
+
+class VaultPasswordDialog(QDialog):
+    def __init__(self, object_name, kind, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("JARVIS SECURITY")
+        self.setMinimumWidth(390)
+        self.setModal(True)
+        layout = QVBoxLayout(self)
+        title = QLabel("Шифрование " + ("папки" if kind == "folder" else "файла"))
+        title.setStyleSheet("font-size: 18px; font-weight: 600;")
+        layout.addWidget(title)
+        layout.addWidget(QLabel(f"Объект: {object_name}"))
+        layout.addWidget(QLabel("Пароль"))
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.setPlaceholderText("Введите надёжный пароль")
+        layout.addWidget(self.password)
+        layout.addWidget(QLabel("Повторите пароль"))
+        self.confirm = QLineEdit()
+        self.confirm.setEchoMode(QLineEdit.Password)
+        self.confirm.setPlaceholderText("Повторите пароль")
+        layout.addWidget(self.confirm)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        cancel = QPushButton("Отмена")
+        apply = QPushButton("Apply")
+        apply.setDefault(True)
+        cancel.clicked.connect(self.reject)
+        apply.clicked.connect(self.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(apply)
+        layout.addLayout(buttons)
+
+    def get_password(self):
+        return self.password.text(), self.confirm.text()
 
 
 class GGUFImportWorker(QThread):
@@ -491,6 +530,38 @@ def launch_qml(app, cfg, args):
     bridge.shutdown.connect(app.quit)
     todo_manager = TodoManager()
     backend = JarvisBackend(bridge, cfg, args.config, todo_manager)
+
+    def start_vault_encryption(kind):
+        if kind == "folder":
+            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", str(Path.home()))
+        else:
+            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", str(Path.home()))
+        if not selected:
+            bridge.securityResult.emit(False, "Шифрование отменено.")
+            return
+        path = Path(selected)
+        dialog = VaultPasswordDialog(path.name, kind)
+        if dialog.exec() != QDialog.Accepted:
+            bridge.securityResult.emit(False, "Шифрование отменено.")
+            return
+        password, confirmation = dialog.get_password()
+        if not password:
+            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
+            bridge.securityResult.emit(False, "Пароль не введён.")
+            return
+        if password != confirmation:
+            QMessageBox.warning(None, "JARVIS SECURITY", "Пароли не совпадают.")
+            bridge.securityResult.emit(False, "Пароли не совпадают. Повторите попытку.")
+            return
+        try:
+            encrypted = encrypt_path(path, password, kind)
+            bridge.securityResult.emit(True, f"Объект успешно зашифрован: {encrypted.name}")
+        except Exception as exc:
+            log.exception("Vault encryption failed")
+            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\n{exc}")
+            bridge.securityResult.emit(False, f"Не удалось зашифровать объект: {exc}")
+
+    bridge.securityEncryptRequested.connect(start_vault_encryption)
     ui_variant = getattr(args, "ui", "desktop")
     qml_file = QML_FILES.get(ui_variant, QML_FILES["desktop"])
     if not qml_file.is_file():
