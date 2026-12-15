@@ -48,6 +48,6 @@ fi
 
 chmod +x run.sh
 if [[ "$(uname -s)" == "Linux" ]]; then
-  echo "Интеграция открытия .jvault отключена. Для удаления старой ассоциации запусти: ./uninstall_vault_integration.sh"
+  echo "Интеграция открытия .jvault отключена. Для удаления старой ассоциации запусти: bash uninstall_vault_integration.sh"
 fi
 say "Done! Start your buddy with:  ./run.sh   (or ./run.sh --demo to just see the eyes)"
