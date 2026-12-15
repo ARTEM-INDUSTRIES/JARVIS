@@ -403,6 +403,16 @@ class Brain(threading.Thread):
 
     # ---------------------------------------------------------- talking back
     def reply(self, user_text):
+        decrypt_match = re.search(
+            r"\\b(?:расшифруй|разблокируй|открой)\\s+(?:файл\\s+)?(?:хранилище|vault)(?:\\s+jarvis)?\\b",
+            str(user_text).strip(),
+            flags=re.IGNORECASE,
+        )
+        if decrypt_match and hasattr(self.ui, "securityDecryptRequested"):
+            self.show("thinking", "Открываю защищённое хранилище…", 4)
+            self.ui.securityDecryptRequested.emit()
+            return
+
         security_match = re.search(
             r"\bзашифруй\s+(файл|папку)\s+(.+)$",
             str(user_text).strip(),
