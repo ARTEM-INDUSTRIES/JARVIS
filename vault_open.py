@@ -69,11 +69,8 @@ class VaultApp(QObject):
         self.mountpoint = root / Path(header.get("name") or vault.stem).name
         if self.mountpoint.exists() and any(self.mountpoint.iterdir()):
             raise RuntimeError(f"Папка точки монтирования занята: {self.mountpoint}")
-        self.mount = VaultFuseMount(None, self.mountpoint)
         self.session = VaultSession(tree, self._save, self._on_locked, grace_seconds=300, retry_seconds=30)
-        self.mount.session = self.session
-        self.mount.operations.session = self.session
-        self.mount.operations.tree = tree
+        self.mount = VaultFuseMount(self.session, self.mountpoint)
         self._build_tray()
         self.mount.start()
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.mountpoint)))
