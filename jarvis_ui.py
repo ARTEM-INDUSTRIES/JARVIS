@@ -42,39 +42,62 @@ class Bridge(QObject):
 
 
 class VaultPasswordDialog(QDialog):
-    def __init__(self, object_name, kind, parent=None):
+    """Dedicated masked password prompt; credentials never pass through speech/LLM."""
+    def __init__(self, object_name, kind, confirm_password=True, parent=None):
         super().__init__(parent)
         self.setWindowTitle("JARVIS SECURITY")
         self.setMinimumWidth(390)
         self.setModal(True)
         layout = QVBoxLayout(self)
-        title = QLabel("Шифрование " + ("папки" if kind == "folder" else "файла"))
+        if confirm_password:
+            title_text = "Шифрование " + ("папки" if kind == "folder" else "файла")
+        else:
+            title_text = "Разблокировка хранилища"
+        title = QLabel(title_text)
         title.setStyleSheet("font-size: 18px; font-weight: 600;")
         layout.addWidget(title)
         layout.addWidget(QLabel(f"Объект: {object_name}"))
         layout.addWidget(QLabel("Пароль"))
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("Введите надёжный пароль")
+        self.password.setInputMethodHints(self.password.inputMethodHints())
+        self.password.setPlaceholderText("Введите пароль")
         layout.addWidget(self.password)
-        layout.addWidget(QLabel("Повторите пароль"))
-        self.confirm = QLineEdit()
-        self.confirm.setEchoMode(QLineEdit.Password)
-        self.confirm.setPlaceholderText("Повторите пароль")
-        layout.addWidget(self.confirm)
+        self.confirm = None
+        if confirm_password:
+            layout.addWidget(QLabel("Повторите пароль"))
+            self.confirm = QLineEdit()
+            self.confirm.setEchoMode(QLineEdit.Password)
+            self.confirm.setPlaceholderText("Повторите пароль")
+            layout.addWidget(self.confirm)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         cancel = QPushButton("Отмена")
-        apply = QPushButton("Apply")
+        apply = QPushButton("Продолжить" if not confirm_password else "Зашифровать")
         apply.setDefault(True)
         cancel.clicked.connect(self.reject)
         apply.clicked.connect(self.accept)
         buttons.addWidget(cancel)
         buttons.addWidget(apply)
         layout.addLayout(buttons)
+        self.password.returnPressed.connect(apply.click)
+        self.password.setFocus()
 
     def get_password(self):
-        return self.password.text(), self.confirm.text()
+        return self.password.text(), self.confirm.text() if self.confirm is not None else ""
+
+    def clear_fields(self):
+        self.password.clear()
+        if self.confirm is not None:
+            self.confirm.clear()
+
+    def reject(self):
+        self.clear_fields()
+        super().reject()
+
+    def closeEvent(self, event):
+        self.clear_fields()
+        super().closeEvent(event)
 
 
 class GGUFImportWorker(QThread):
@@ -315,6 +338,7 @@ class JarvisBackend(QObject):
             self._bridge.securityResult.emit(False, "Шифрование отменено.")
             return
         password, confirmation = dialog.get_password()
+        dialog.clear_fields()
         if not password:
             QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
             self._bridge.securityResult.emit(False, "Пароль не введён.")
@@ -341,13 +365,14 @@ class JarvisBackend(QObject):
         if not selected:
             self._bridge.securityResult.emit(False, "Расшифровка отменена.")
             return
-        password, accepted = QInputDialog.getText(
-            None, "JARVIS SECURITY", "Пароль хранилища:",
-            QLineEdit.Password
+        password_dialog = VaultPasswordDialog(
+            Path(selected).name, "vault", confirm_password=False
         )
-        if not accepted:
+        if password_dialog.exec() != QDialog.Accepted:
             self._bridge.securityResult.emit(False, "Расшифровка отменена.")
             return
+        password, _ = password_dialog.get_password()
+        password_dialog.clear_fields()
         if not password:
             QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
             self._bridge.securityResult.emit(False, "Пароль не введён.")
