@@ -531,11 +531,13 @@ def launch_qml(app, cfg, args):
     todo_manager = TodoManager()
     backend = JarvisBackend(bridge, cfg, args.config, todo_manager)
 
-    def start_vault_encryption(kind):
+    def start_vault_encryption(kind, requested_name):
+        suggested = Path.home() / requested_name
+        start_dir = str(suggested if suggested.exists() else Path.home())
         if kind == "folder":
-            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", str(Path.home()))
+            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", start_dir)
         else:
-            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", str(Path.home()))
+            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", start_dir)
         if not selected:
             bridge.securityResult.emit(False, "Шифрование отменено.")
             return
