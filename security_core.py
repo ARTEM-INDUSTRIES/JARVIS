@@ -257,3 +257,83 @@ def decrypt_vault(vault_path: str | Path, password: str, output_dir: str | Path 
             temp_path.unlink()
         except OSError:
             pass
+
+
+def write_vault_snapshot(vault_path: str | Path, password: str, payload: bytes,
+                         original_name: str, *, max_bytes: int = 512 * 1024 * 1024) -> Path:
+    """Atomically replace a folder vault from an in-memory ZIP snapshot.
+
+    Only encrypted bytes are staged on disk; plaintext remains in caller memory.
+    """
+    if len(payload) > max_bytes:
+        raise VaultError("Снимок хранилища превышает настроенный лимит памяти.")
+    if not password:
+        raise ValueError("Пароль не должен быть пустым.")
+    destination = Path(vault_path).expanduser().resolve()
+    if destination.suffix.lower() != ".jvault":
+        raise ValueError("Файл хранилища должен иметь расширение .jvault.")
+    salt, nonce = os.urandom(SALT_SIZE), os.urandom(NONCE_SIZE)
+    params = {"time_cost": ARGON_TIME_COST, "memory_kib": ARGON_MEMORY_KIB,
+              "parallelism": ARGON_PARALLELISM}
+    header = {"version": VERSION, "kind": "folder", "name": Path(original_name).name,
+              "kdf": "argon2id", "kdf_params": params, "salt": salt.hex(),
+              "cipher": "aes-256-gcm", "nonce": nonce.hex()}
+    header_bytes = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    prefix = MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes
+    key = _derive_key(password, salt, params)
+    encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
+    encryptor.authenticate_additional_data(prefix)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp",
+                                     dir=destination.parent)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(prefix)
+            out.write(encryptor.update(payload))
+            out.write(encryptor.finalize())
+            out.write(encryptor.tag)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp_name, destination)
+        return destination
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+
+
+def read_vault_snapshot(vault_path: str | Path, password: str, *,
+                        max_bytes: int = 512 * 1024 * 1024) -> tuple[dict, bytes]:
+    """Authenticate and load a folder vault snapshot into memory."""
+    vault = Path(vault_path).expanduser().resolve(strict=True)
+    with vault.open("rb") as stream:
+        header, prefix, salt, nonce = _read_header(stream)
+        if header["kind"] != "folder":
+            raise VaultError("Для монтирования требуется хранилище папки.")
+        params = header.get("kdf_params") or {}
+        time_cost = int(params.get("time_cost", 0))
+        memory_kib = int(params.get("memory_kib", 0))
+        parallelism = int(params.get("parallelism", 0))
+        if not (1 <= time_cost <= 10 and 8192 <= memory_kib <= 1048576 and 1 <= parallelism <= 16):
+            raise VaultError("Параметры Argon2id в хранилище недопустимы.")
+        stream.seek(0, os.SEEK_END)
+        end = stream.tell()
+        size = end - len(prefix) - TAG_SIZE
+        if size < 0 or size > max_bytes:
+            raise VaultError("Размер хранилища превышает допустимый лимит.")
+        stream.seek(end - TAG_SIZE)
+        tag = stream.read(TAG_SIZE)
+        stream.seek(len(prefix))
+        ciphertext = stream.read(size)
+        if len(ciphertext) != size:
+            raise VaultError("Зашифрованные данные обрезаны.")
+    key = _derive_key(password, salt, params)
+    decryptor = Cipher(algorithms.AES(key), modes.GCM(nonce, tag)).decryptor()
+    decryptor.authenticate_additional_data(prefix)
+    try:
+        plaintext = decryptor.update(ciphertext) + decryptor.finalize()
+    except Exception as exc:
+        raise VaultError("Неверный пароль или файл был изменён.") from exc
+    return header, plaintext
