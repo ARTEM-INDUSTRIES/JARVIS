@@ -114,7 +114,7 @@ class VaultMemoryTree:
             if size < len(old):
                 del old[size:]
             elif size > len(old):
-                old.extend(b"\\0" * (size - len(old)))
+                old.extend(b"\0" * (size - len(old)))
 
     def read(self, path: str) -> bytes:
         with self._lock:
