@@ -30,7 +30,7 @@ class VaultMemoryTree:
     @staticmethod
     def _path(path: str) -> str:
         raw = str(path).replace("\\", "/")
-        if raw.startswith("/") or "\\x00" in raw or (len(raw) >= 2 and raw[1] == ":"):
+        if raw.startswith("/") or "\x00" in raw or (len(raw) >= 2 and raw[1] == ":"):
             raise VaultTreeError("Недопустимый абсолютный путь внутри хранилища.")
         value = raw.rstrip("/")
         if value in {"", "."}:
@@ -308,12 +308,13 @@ class VaultSession:
         try:
             snapshot = self.tree.to_zip()
             self.save_callback(snapshot)
+            # Unmount first; if that fails, keep the working tree in memory.
+            self.lock_callback()
             self.tree.wipe()
             with self._condition:
                 self._closed = True
                 self._locking = False
                 self._condition.notify_all()
-            self.lock_callback()
         except Exception:
             with self._condition:
                 self._locking = False
