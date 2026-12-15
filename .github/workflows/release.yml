@@ -82,14 +82,13 @@ jobs:
           path: dist/release/Jarvis-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
-  
+
   publish-release:
     name: Publish or Update GitHub Release
     runs-on: ubuntu-22.04
     needs:
       - build-linux-appimage
       - build-windows-exe
-      - build-android-apk
     if: startsWith(github.ref, 'refs/tags/v') && success()
 
     steps:
@@ -134,37 +133,37 @@ jobs:
             [[ -z "$SUBJECT" ]] && continue
 
             MESSAGE=$(echo "$SUBJECT" | sed -E \
-              's/^(feat|fix|improve|perf)(\([^)]*\))?:[[:space:]]*//')
+              's/^(feat|fix|improve|perf)(\\([^)]*\\))?:[[:space:]]*//')
 
             case "$SUBJECT" in
-              feat:*|feat\(*\):*)
+              feat:*|feat\\(*\\):*)
                 ADDED+=("$MESSAGE")
                 ;;
-              fix:*|fix\(*\):*)
+              fix:*|fix\\(*\\):*)
                 FIXED+=("$MESSAGE")
                 ;;
-              improve:*|improve\(*\):*|perf:*|perf\(*\):*)
+              improve:*|improve\\(*\\):*|perf:*|perf\\(*\\):*)
                 IMPROVED+=("$MESSAGE")
                 ;;
             esac
           done < <(git log "$RANGE" --format='%s')
 
           {
-            if ((${#ADDED[@]})); then
+            if (("${#ADDED[@]}")); then
               echo "## Added"
-              printf -- '- %s\n' "${ADDED[@]}"
+              printf -- '- %s\\n' "${ADDED[@]}"
               echo
             fi
 
-            if ((${#FIXED[@]})); then
+            if (("${#FIXED[@]}")); then
               echo "## Fixed"
-              printf -- '- %s\n' "${FIXED[@]}"
+              printf -- '- %s\\n' "${FIXED[@]}"
               echo
             fi
 
-            if ((${#IMPROVED[@]})); then
+            if (("${#IMPROVED[@]}")); then
               echo "## Improved"
-              printf -- '- %s\n' "${IMPROVED[@]}"
+              printf -- '- %s\\n' "${IMPROVED[@]}"
               echo
             fi
           } > release-notes.md
