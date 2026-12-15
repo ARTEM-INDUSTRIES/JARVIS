@@ -401,7 +401,7 @@ class Brain(threading.Thread):
     # ---------------------------------------------------------- talking back
     def reply(self, user_text):
         security_match = re.search(
-            r"\\bзашифруй\\s+(файл|папку)\\s+(.+)$",
+            r"\bзашифруй\s+(файл|папку)\s+(.+)$",
             str(user_text).strip(),
             flags=re.IGNORECASE,
         )
