@@ -416,14 +416,14 @@ class Brain(threading.Thread):
 
         # Local filesystem action: create a real directory instead of asking the LLM.
         create_folder_match = re.search(
-            r"\\bсоздай\\s+папку\\s+(.+)$",
+            r"\bсоздай\s+папку\s+(.+)$",
             str(user_text).strip(),
             flags=re.IGNORECASE,
         )
         if create_folder_match:
             folder_name = create_folder_match.group(1).strip().strip(" .!?\\\"'")
             # Keep the requested folder name as one child path; never accept path traversal.
-            if not folder_name or folder_name in {".", ".."} or "/" in folder_name or "\\\\" in folder_name:
+            if not folder_name or folder_name in {".", ".."} or "/" in folder_name or "\\" in folder_name:
                 self.speak_text("Не удалось создать папку: укажите корректное имя без пути.")
                 return
             workspace = Path.home() / "JarvisWorkspace"
