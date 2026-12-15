@@ -404,7 +404,7 @@ class Brain(threading.Thread):
     # ---------------------------------------------------------- talking back
     def reply(self, user_text):
         decrypt_match = re.search(
-            r"\\b(?:расшифруй|разблокируй|открой)\\s+(?:файл\\s+)?(?:хранилище|vault)(?:\\s+jarvis)?\\b",
+            r"\b(?:расшифруй|разблокируй|открой)\s+(?:файл\s+)?(?:хранилище|vault)(?:\s+jarvis)?\b",
             str(user_text).strip(),
             flags=re.IGNORECASE,
         )
