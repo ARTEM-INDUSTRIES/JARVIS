@@ -21,6 +21,10 @@ class VaultMemoryTreeTests(unittest.TestCase):
         self.assertEqual(restored.read("docs/a.txt"), b"hello")
         with self.assertRaises(VaultTreeError):
             tree.write("../escape", b"x")
+        with self.assertRaises(VaultTreeError):
+            tree.write("/absolute", b"x")
+        with self.assertRaises(VaultTreeError):
+            tree.write("C:/absolute", b"x")
 
     def test_memory_limit(self):
         tree = VaultMemoryTree(max_bytes=3)
@@ -66,6 +70,23 @@ class VaultMemoryTreeTests(unittest.TestCase):
             session.closed_handle()
             time.sleep(0.17)
             self.assertEqual(len(saved), 1)
+        finally:
+            session.close()
+
+    def test_failed_save_does_not_wipe_plaintext(self):
+        tree = VaultMemoryTree()
+        tree.write("important.txt", b"keep me")
+        attempts = []
+        def failing_save(snapshot):
+            attempts.append(snapshot)
+            raise OSError("disk full")
+        session = VaultSession(tree, failing_save, grace_seconds=0.04, retry_seconds=0.04)
+        try:
+            session.opened()
+            session.closed_handle()
+            time.sleep(0.13)
+            self.assertEqual(tree.read("important.txt"), b"keep me")
+            self.assertGreaterEqual(len(attempts), 1)
         finally:
             session.close()
 
