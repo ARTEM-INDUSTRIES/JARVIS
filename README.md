@@ -161,11 +161,11 @@ The Android client is maintained separately under `android_app/`; see [Build](#b
 
 ## Encrypted folders
 
-New JARVIS vaults are encrypted with AES-256-GCM using a random per-vault key stored in the operating system's credential store. Encryption and decryption do not ask the user for a password. Linux requires a working Secret Service provider (for example, GNOME Keyring); Windows uses the Windows credential-store backend supported by Python keyring.
+New JARVIS vaults are encrypted with AES-256-GCM using a random, unique key per vault. The key is generated automatically and stored in JARVIS's workspace at `~/JarvisWorkspace/.jarvis_vault_keys/`. The directory and key files are created with owner-only permissions where the operating system supports POSIX permissions. Encryption and decryption in the normal JARVIS UI do not ask for a password.
 
-The key is not stored inside the `.jvault` file or beside it in plaintext. Keep the same OS user profile and back up the system credential store before reinstalling the OS or migrating to another computer. If the credential-store entry is lost, the vault cannot be recovered. Copying a new-format `.jvault` to another computer does not copy its key automatically.
+Keep this hidden key directory with the matching `.jvault` files. Back it up securely and copy it when migrating the workspace to another computer. Anyone who obtains both the vault and its key file can decrypt the data; this is convenient local key management, not protection against someone who has access to the same user account or a copy of the complete workspace. If the key directory is lost, the corresponding vault cannot be recovered.
 
-Legacy password-based vaults remain supported by the legacy password APIs, but the normal JARVIS UI's passwordless decrypt action is for new OS-keyring vaults. To migrate an old vault, decrypt it with its original password using a compatible older build, then encrypt the restored source again with the current build.
+Older password-based vaults remain supported by the legacy password APIs. Intermediate builds that stored keys in the OS credential store are also supported when their credential-store entries still exist.
 
 Encryption preserves the original source folder/file. Keep it or another backup until you have successfully restored and checked the vault.
 
