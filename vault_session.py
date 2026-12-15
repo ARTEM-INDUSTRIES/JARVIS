@@ -33,6 +33,8 @@ class VaultMemoryTree:
         if raw.startswith("/") or "\\x00" in raw or (len(raw) >= 2 and raw[1] == ":"):
             raise VaultTreeError("Недопустимый абсолютный путь внутри хранилища.")
         value = raw.rstrip("/")
+        if value in {"", "."}:
+            return ""
         parsed = PurePosixPath(value)
         if any(p in {"", ".", ".."} for p in parsed.parts):
             if value:
@@ -79,6 +81,40 @@ class VaultMemoryTree:
                     if rest:
                         names.add(rest.split("/", 1)[0])
             return sorted(names)
+
+    def exists(self, path: str) -> bool:
+        with self._lock:
+            self._check_open()
+            key = self._path(path)
+            return key in self._dirs or key in self._files
+
+    def is_dir(self, path: str) -> bool:
+        with self._lock:
+            self._check_open()
+            return self._path(path) in self._dirs
+
+    def file_size(self, path: str) -> int:
+        with self._lock:
+            self._check_open()
+            key = self._path(path)
+            if key not in self._files:
+                raise FileNotFoundError(key)
+            return len(self._files[key])
+
+    def truncate(self, path: str, size: int):
+        with self._lock:
+            self._check_open()
+            key = self._path(path)
+            if key not in self._files:
+                raise FileNotFoundError(key)
+            if size < 0:
+                raise ValueError("Отрицательный размер файла.")
+            old = self._files[key]
+            self._check_capacity(max(0, size - len(old)))
+            if size < len(old):
+                del old[size:]
+            elif size > len(old):
+                old.extend(b"\\0" * (size - len(old)))
 
     def read(self, path: str) -> bytes:
         with self._lock:
