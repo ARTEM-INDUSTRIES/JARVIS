@@ -35,6 +35,8 @@ class Bridge(QObject):
     shutdown = Signal()
     todoOpenRequested = Signal()
     todoChanged = Signal()
+    securityEncryptRequested = Signal(str, str)
+    securityResult = Signal(bool, str)
 
 
 
