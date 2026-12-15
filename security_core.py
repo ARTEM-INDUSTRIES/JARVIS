@@ -56,8 +56,8 @@ def _write_encrypted_auto(source: Path, destination: Path, kind: str, original_n
     try: keyring.set_password("JARVIS Vault", key_id, key.hex())
     except Exception as exc:
         raise VaultError("Системное хранилище ключей недоступно. Настройте Secret Service на Linux или Windows Credential Manager.") from exc
-    nonce = os.urandom(NONCE_SIZE)
-    header = {"version": VERSION, "kind": kind, "name": original_name, "kdf": "os-keyring", "key_id": key_id, "cipher": "aes-256-gcm", "nonce": nonce.hex()}
+    salt, nonce = os.urandom(SALT_SIZE), os.urandom(NONCE_SIZE)
+    header = {"version": VERSION, "kind": kind, "name": original_name, "kdf": "os-keyring", "key_id": key_id, "salt": salt.hex(), "cipher": "aes-256-gcm", "nonce": nonce.hex()}
     header_bytes = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     prefix = MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes
     encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
