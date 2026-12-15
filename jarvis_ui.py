@@ -353,7 +353,9 @@ class JarvisBackend(QObject):
             self._bridge.securityResult.emit(False, "Пароль не введён.")
             return
         try:
-            restored = decrypt_vault(selected, password)
+            restore_dir = Path(selected).expanduser().resolve().parent / "Jarvis Restored"
+            restore_dir.mkdir(parents=True, exist_ok=True)
+            restored = decrypt_vault(selected, password, output_dir=restore_dir)
             QMessageBox.information(
                 None, "JARVIS SECURITY",
                 f"Хранилище успешно открыто.\nВосстановлено: {restored}"
