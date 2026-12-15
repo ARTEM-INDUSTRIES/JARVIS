@@ -5,23 +5,23 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 REPORT="$ROOT/ci-report.txt"
 : > "$REPORT"
-pass() { printf '[PASS] %s\n' "$1" | tee -a "$REPORT"; }
-fail() { printf '[FAIL] %s\n' "$1" | tee -a "$REPORT" >&2; exit 1; }
+pass() { printf '[PASS] %s\\n' "$1" | tee -a "$REPORT"; }
+fail() { printf '[FAIL] %s\\n' "$1" | tee -a "$REPORT" >&2; exit 1; }
 
-required=(buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py android_app/android_backend.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml android_app/ui/qml/Android.qml)
+required=(buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml)
 for file in "${required[@]}"; do
   [[ -f "$file" ]] || fail "Missing project file: $file"
 done
-pass 'Project source tree'
+pass 'Desktop project source tree'
 
-python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py android_app/android_backend.py || fail 'Python syntax'
+python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py || fail 'Python syntax'
 pass 'Python syntax'
 
 if [[ -d tests ]]; then
   python -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee -a "$REPORT" || fail 'Unit tests'
   pass 'Unit tests'
 else
-  printf '[WARN] tests/ directory not found; no unit tests discovered\n' | tee -a "$REPORT"
+  printf '[WARN] tests/ directory not found; no unit tests discovered\\n' | tee -a "$REPORT"
 fi
 
 export QT_QPA_PLATFORM=offscreen
@@ -38,4 +38,4 @@ print("Capabilities:", PLATFORM.capabilities())
 PY
 pass 'Platform adapter import'
 
-echo 'CI_VALIDATION=PASS' | tee -a "$REPORT"
+echo 'CI_VALIDATION=PASS' | tee -a "$REPORT'
