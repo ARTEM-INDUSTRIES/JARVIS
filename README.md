@@ -166,7 +166,7 @@ JARVIS encrypts a selected folder into a `.jvault` file using a password. To acc
 On Linux, if an older installation registered `.jvault` with the desktop environment, remove that association once:
 
 ```bash
-./uninstall_vault_integration.sh
+bash uninstall_vault_integration.sh
 ```
 
 Keep the original folder or a separate backup until you have successfully decrypted and checked the archive.
