@@ -92,6 +92,7 @@ class Brain(threading.Thread):
         self.commands = CommandManager(self.base_dir)
         self.todo_manager = todo_manager
         self.talk_now = threading.Event()
+        self.tts_active = threading.Event()
         self.muted = False
         self.mic_q = queue.Queue()
         self.history = []
@@ -221,7 +222,9 @@ class Brain(threading.Thread):
             x = indata[:, 0].copy()
             if self.mic_rate != RATE:
                 x = np.interp(np.linspace(0, len(x) - 1, BLOCK), np.arange(len(x)), x).astype(np.int16)
-            self.mic_q.put(x)
+            # Ignore speaker output to prevent Jarvis from transcribing its own voice.
+            if not self.tts_active.is_set():
+                self.mic_q.put(x)
 
         self.mic = sd.InputStream(device=a["input_device"], samplerate=self.mic_rate, channels=1,
                                   dtype="int16", blocksize=int(self.mic_rate * BLOCK_SEC),
@@ -581,6 +584,8 @@ class Brain(threading.Thread):
 
     def speaker(self, q):
         """Consumes ("mood", m) / ("say", text) items; synthesizes and plays in order."""
+        self.tts_active.set()
+        self.drain()
         self.ui.speaking.emit(True)
         mood_set = False
         try:
@@ -609,6 +614,8 @@ class Brain(threading.Thread):
             log.exception("Playback failed")
         finally:
             self.set_amp(0.0)
+            self.drain()
+            self.tts_active.clear()
             self.ui.speaking.emit(False)
 
     def chime(self):
