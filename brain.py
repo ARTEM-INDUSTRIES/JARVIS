@@ -414,6 +414,33 @@ class Brain(threading.Thread):
                 self.ui.securityEncryptRequested.emit(kind, object_name)
                 return
 
+        # Local filesystem action: create a real directory instead of asking the LLM.
+        create_folder_match = re.search(
+            r"\\bсоздай\\s+папку\\s+(.+)$",
+            str(user_text).strip(),
+            flags=re.IGNORECASE,
+        )
+        if create_folder_match:
+            folder_name = create_folder_match.group(1).strip().strip(" .!?\\\"'")
+            # Keep the requested folder name as one child path; never accept path traversal.
+            if not folder_name or folder_name in {".", ".."} or "/" in folder_name or "\\\\" in folder_name:
+                self.speak_text("Не удалось создать папку: укажите корректное имя без пути.")
+                return
+            workspace = Path.home() / "JarvisWorkspace"
+            target = workspace / folder_name
+            try:
+                workspace.mkdir(parents=True, exist_ok=True)
+                target.mkdir(exist_ok=False)
+            except FileExistsError:
+                self.speak_text(f"Папка {folder_name} уже существует.")
+            except OSError as exc:
+                log.exception("Could not create folder %s", target)
+                self.speak_text(f"Не удалось создать папку {folder_name}: {exc}")
+            else:
+                self.speak_text(f"Папка {folder_name} успешно создана в папке JarvisWorkspace.")
+                log.info("Created folder: %s", target)
+            return
+
         if self.todo_manager is not None:
             handled, todo_response, should_open = self.todo_manager.handle_voice(user_text)
             if handled:
