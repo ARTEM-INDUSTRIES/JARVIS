@@ -127,6 +127,7 @@ def main(argv=None):
         raise SystemExit("Выберите файл .jvault.")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("JARVIS Vault")
+    app.setQuitOnLastWindowClosed(False)
     dialog = PasswordDialog(vault)
     if dialog.exec() != QDialog.Accepted:
         return 0
