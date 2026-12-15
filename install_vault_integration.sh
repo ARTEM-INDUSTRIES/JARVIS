@@ -27,7 +27,7 @@ cat > "$APP_DIR/jarvis-vault.desktop" <<DESKTOP
 Type=Application
 Name=JARVIS Vault
 Comment=Unlock and mount a JARVIS encrypted folder
-Exec=$PYTHON $ROOT/vault_open.py %f
+Exec="$PYTHON" "$ROOT/vault_open.py" %f
 Terminal=false
 NoDisplay=true
 MimeType=application/x-jarvis-vault;
