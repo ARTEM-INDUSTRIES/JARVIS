@@ -36,7 +36,7 @@ jobs:
             build-essential git curl unzip zip \
             autoconf automake autopoint libtool pkg-config cmake \
             zlib1g-dev libncurses5-dev libncursesw5-dev \
-            libffi-dev libssl-dev
+            libffi-dev libssl-dev libegl1 libgl1
       - name: Install pinned PySide6 Android deploy tool
         run: |
           python -m pip install --upgrade pip setuptools wheel
