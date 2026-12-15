@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QMenu, QStyle, QSystemTrayIcon, QFileDialog, QDia
 from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
-from security_core import encrypt_path, decrypt_vault
+from security_core import encrypt_path_auto, decrypt_vault_auto
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -333,22 +333,8 @@ class JarvisBackend(QObject):
         if kind == "file" and not path.is_file():
             self._bridge.securityResult.emit(False, f"Файл не найден: {requested_name}")
             return
-        dialog = VaultPasswordDialog(path.name, kind)
-        if dialog.exec() != QDialog.Accepted:
-            self._bridge.securityResult.emit(False, "Шифрование отменено.")
-            return
-        password, confirmation = dialog.get_password()
-        dialog.clear_fields()
-        if not password:
-            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
-            self._bridge.securityResult.emit(False, "Пароль не введён.")
-            return
-        if password != confirmation:
-            QMessageBox.warning(None, "JARVIS SECURITY", "Пароли не совпадают.")
-            self._bridge.securityResult.emit(False, "Пароли не совпадают. Повторите попытку.")
-            return
         try:
-            encrypted = encrypt_path(path, password, kind)
+            encrypted = encrypt_path_auto(path, kind)
             self._bridge.securityResult.emit(True, f"Объект успешно зашифрован: {encrypted.name}")
         except Exception as exc:
             log.exception("Vault encryption failed")
@@ -365,22 +351,10 @@ class JarvisBackend(QObject):
         if not selected:
             self._bridge.securityResult.emit(False, "Расшифровка отменена.")
             return
-        password_dialog = VaultPasswordDialog(
-            Path(selected).name, "vault", confirm_password=False
-        )
-        if password_dialog.exec() != QDialog.Accepted:
-            self._bridge.securityResult.emit(False, "Расшифровка отменена.")
-            return
-        password, _ = password_dialog.get_password()
-        password_dialog.clear_fields()
-        if not password:
-            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
-            self._bridge.securityResult.emit(False, "Пароль не введён.")
-            return
         try:
             restore_dir = Path(selected).expanduser().resolve().parent / "Jarvis Restored"
             restore_dir.mkdir(parents=True, exist_ok=True)
-            restored = decrypt_vault(selected, password, output_dir=restore_dir)
+            restored = decrypt_vault_auto(selected, output_dir=restore_dir)
             QMessageBox.information(
                 None, "JARVIS SECURITY",
                 f"Хранилище успешно открыто.\nВосстановлено: {restored}"
