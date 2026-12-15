@@ -2,7 +2,7 @@ name: Jarvis Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "diagnostics/android-startup-crash-logging"]
     paths:
       - "android_app/**"
       - ".github/workflows/android-apk.yml"
