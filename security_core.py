@@ -92,15 +92,16 @@ def _write_encrypted(source: Path, destination: Path, password: str, kind: str, 
 
 def encrypt_path(path: str | Path, password: str, kind: str) -> Path:
     """Encrypt a file or directory into a sibling .jvault; preserve the source."""
-    source = Path(path).expanduser().resolve(strict=True)
+    raw_source = Path(path).expanduser()
+    if raw_source.is_symlink():
+        raise ValueError("Символические ссылки нельзя шифровать напрямую.")
+    source = raw_source.resolve(strict=True)
     if kind not in {"file", "folder"}:
         raise ValueError("Тип объекта должен быть file или folder.")
     if kind == "file" and not source.is_file():
         raise ValueError("Выбранный объект не является файлом.")
     if kind == "folder" and not source.is_dir():
         raise ValueError("Выбранный объект не является папкой.")
-    if source.is_symlink():
-        raise ValueError("Символические ссылки нельзя шифровать напрямую.")
     if not password:
         raise ValueError("Пароль не должен быть пустым.")
 
