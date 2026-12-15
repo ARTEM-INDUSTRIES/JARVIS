@@ -8,3 +8,4 @@ onnxruntime
 nuitka
 ordered-set
 zstandard
+keyring>=25,<27
