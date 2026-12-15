@@ -98,6 +98,8 @@ class Brain(threading.Thread):
         self.noise = 150.0
         self.last_active = time.monotonic()
         self.sleep_state = 0
+        if hasattr(self.ui, "securityResult"):
+            self.ui.securityResult.connect(self.handle_security_result)
 
     # ---------------------------------------------------------- small helpers
     def show(self, mood=None, caption=None, seconds=4.0):
@@ -113,6 +115,20 @@ class Brain(threading.Thread):
     def set_muted(self, muted):
         self.muted = muted
         self.show("asleep" if muted else "neutral", "Muted" if muted else "Listening again", 2)
+
+
+    def speak_text(self, text):
+        speak_q = queue.Queue()
+        worker = threading.Thread(target=self.speaker, args=(speak_q,), daemon=True)
+        worker.start()
+        spoken = clean_for_speech(text)
+        if spoken:
+            speak_q.put(("say", spoken))
+        speak_q.put(None)
+        worker.join()
+
+    def handle_security_result(self, success, message):
+        self.speak_text(message)
 
     def drain(self):
         try:
@@ -384,6 +400,20 @@ class Brain(threading.Thread):
 
     # ---------------------------------------------------------- talking back
     def reply(self, user_text):
+        security_match = re.search(
+            r"\\bзашифруй\\s+(файл|папку)\\s+(.+)$",
+            str(user_text).strip(),
+            flags=re.IGNORECASE,
+        )
+        if security_match and hasattr(self.ui, "securityEncryptRequested"):
+            kind = "folder" if security_match.group(1).casefold() == "папку" else "file"
+            object_name = security_match.group(2).strip(" .!?\\\"'")
+            if object_name:
+                self.show("happy", "Мы что, работаем над секретным проектом?", 4)
+                self.speak_text("Мы что, работаем над секретным проектом? Безопасность превыше всего.")
+                self.ui.securityEncryptRequested.emit(kind)
+                return
+
         if self.todo_manager is not None:
             handled, todo_response, should_open = self.todo_manager.handle_voice(user_text)
             if handled:
