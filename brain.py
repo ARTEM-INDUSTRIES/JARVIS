@@ -411,7 +411,7 @@ class Brain(threading.Thread):
             if object_name:
                 self.show("happy", "Мы что, работаем над секретным проектом?", 4)
                 self.speak_text("Мы что, работаем над секретным проектом? Безопасность превыше всего.")
-                self.ui.securityEncryptRequested.emit(kind)
+                self.ui.securityEncryptRequested.emit(kind, object_name)
                 return
 
         if self.todo_manager is not None:
