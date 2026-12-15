@@ -8,3 +8,4 @@ numpy>=1.26,<3
 sounddevice>=0.4.6,<1
 argon2-cffi>=23.1,<26
 cryptography>=42,<47
+keyring>=25,<27
