@@ -13,12 +13,12 @@ from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl
 from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import (QMenu, QStyle, QSystemTrayIcon, QFileDialog, QDialog,
-                               QLineEdit, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QMessageBox)
+                               QLineEdit, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QMessageBox, QInputDialog)
 
 from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
-from security_core import encrypt_path
+from security_core import encrypt_path, decrypt_vault
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -36,6 +36,7 @@ class Bridge(QObject):
     todoOpenRequested = Signal()
     todoChanged = Signal()
     securityEncryptRequested = Signal(str, str)
+    securityDecryptRequested = Signal()
     securityResult = Signal(bool, str)
 
 
@@ -330,6 +331,39 @@ class JarvisBackend(QObject):
             QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\\n{exc}")
             self._bridge.securityResult.emit(False, f"Не удалось зашифровать объект: {exc}")
 
+    @Slot()
+    def startVaultDecryption(self):
+        start_dir = str(Path.home() / "JarvisWorkspace")
+        selected, _ = QFileDialog.getOpenFileName(
+            None, "Выбрать хранилище Jarvis", start_dir,
+            "Хранилища Jarvis (*.jvault);;Все файлы (*)"
+        )
+        if not selected:
+            self._bridge.securityResult.emit(False, "Расшифровка отменена.")
+            return
+        password, accepted = QInputDialog.getText(
+            None, "JARVIS SECURITY", "Пароль хранилища:",
+            QLineEdit.Password
+        )
+        if not accepted:
+            self._bridge.securityResult.emit(False, "Расшифровка отменена.")
+            return
+        if not password:
+            QMessageBox.warning(None, "JARVIS SECURITY", "Пароль не должен быть пустым.")
+            self._bridge.securityResult.emit(False, "Пароль не введён.")
+            return
+        try:
+            restored = decrypt_vault(selected, password)
+            QMessageBox.information(
+                None, "JARVIS SECURITY",
+                f"Хранилище успешно открыто.\nВосстановлено: {restored}"
+            )
+            self._bridge.securityResult.emit(True, f"Хранилище успешно расшифровано: {restored.name}")
+        except Exception as exc:
+            log.exception("Vault decryption failed")
+            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось открыть хранилище:\n{exc}")
+            self._bridge.securityResult.emit(False, f"Не удалось расшифровать хранилище: {exc}")
+
     def _yaml_scalar(self, value):
         if value is None:
             return "null"
@@ -590,6 +624,7 @@ def launch_qml(app, cfg, args):
     backend = JarvisBackend(bridge, cfg, args.config, todo_manager)
 
     bridge.securityEncryptRequested.connect(backend.startVaultEncryption)
+    bridge.securityDecryptRequested.connect(backend.startVaultDecryption)
     ui_variant = getattr(args, "ui", "desktop")
     qml_file = QML_FILES.get(ui_variant, QML_FILES["desktop"])
     if not qml_file.is_file():
