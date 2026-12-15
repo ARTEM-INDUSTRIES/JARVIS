@@ -278,16 +278,37 @@ class JarvisBackend(QObject):
 
     @Slot(str, str)
     def startVaultEncryption(self, kind, requested_name):
-        suggested = Path.home() / requested_name
-        start_dir = str(suggested if suggested.exists() else Path.home())
-        if kind == "folder":
-            selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", start_dir)
+        # Prefer an exact local match so a spoken name opens the password modal
+        # immediately, without an unnecessary file-picker dialog.
+        requested = Path(requested_name).expanduser()
+        candidates = []
+        if requested.is_absolute():
+            candidates.append(requested)
         else:
-            selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", start_dir)
-        if not selected:
-            self._bridge.securityResult.emit(False, "Шифрование отменено.")
+            candidates.extend([
+                Path.home() / "JarvisWorkspace" / requested,
+                Path.home() / requested,
+                Path.cwd() / requested,
+            ])
+        path = next((candidate for candidate in candidates if candidate.exists()), None)
+
+        if path is None:
+            start_dir = str(Path.home() / "JarvisWorkspace")
+            if kind == "folder":
+                selected = QFileDialog.getExistingDirectory(None, "Выбрать папку для шифрования", start_dir)
+            else:
+                selected, _ = QFileDialog.getOpenFileName(None, "Выбрать файл для шифрования", start_dir)
+            if not selected:
+                self._bridge.securityResult.emit(False, "Шифрование отменено.")
+                return
+            path = Path(selected)
+
+        if kind == "folder" and not path.is_dir():
+            self._bridge.securityResult.emit(False, f"Папка не найдена: {requested_name}")
             return
-        path = Path(selected)
+        if kind == "file" and not path.is_file():
+            self._bridge.securityResult.emit(False, f"Файл не найден: {requested_name}")
+            return
         dialog = VaultPasswordDialog(path.name, kind)
         if dialog.exec() != QDialog.Accepted:
             self._bridge.securityResult.emit(False, "Шифрование отменено.")
