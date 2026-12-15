@@ -10,5 +10,6 @@ onnxruntime
 piper-tts>=1.3
 # openwakeword is installed by setup.sh (it needs a workaround on Python 3.12+)
 argon2-cffi>=23.1,<26
-cryptography>=42,<47\n
+cryptography>=42,<47
+
 keyring>=25,<27
