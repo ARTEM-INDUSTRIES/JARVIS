@@ -12,6 +12,9 @@ import shutil
 import struct
 import tempfile
 import zipfile
+import uuid
+
+import keyring
 from pathlib import Path, PurePosixPath
 
 from argon2.low_level import Type, hash_secret_raw
@@ -47,6 +50,61 @@ def _derive_key(password: str, salt: bytes, params: dict) -> bytes:
     )
 
 
+def _write_encrypted_auto(source: Path, destination: Path, kind: str, original_name: str):
+    """Encrypt with a random key stored only in the OS credential store."""
+    key_id, key = uuid.uuid4().hex, os.urandom(KEY_SIZE)
+    try: keyring.set_password("JARVIS Vault", key_id, key.hex())
+    except Exception as exc:
+        raise VaultError("Системное хранилище ключей недоступно. Настройте Secret Service на Linux или Windows Credential Manager.") from exc
+    nonce = os.urandom(NONCE_SIZE)
+    header = {"version": VERSION, "kind": kind, "name": original_name, "kdf": "os-keyring", "key_id": key_id, "cipher": "aes-256-gcm", "nonce": nonce.hex()}
+    header_bytes = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    prefix = MAGIC + struct.pack(">I", len(header_bytes)) + header_bytes
+    encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
+    encryptor.authenticate_additional_data(prefix)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
+    try:
+        with os.fdopen(fd, "wb") as out, source.open("rb") as inp:
+            out.write(prefix)
+            while chunk := inp.read(CHUNK_SIZE): out.write(encryptor.update(chunk))
+            out.write(encryptor.finalize()); out.write(encryptor.tag); out.flush(); os.fsync(out.fileno())
+        os.replace(temp_name, destination)
+    except Exception:
+        try: os.unlink(temp_name)
+        except OSError: pass
+        try: keyring.delete_password("JARVIS Vault", key_id)
+        except Exception: pass
+        raise
+
+def encrypt_path_auto(path: str | Path, kind: str) -> Path:
+    """Encrypt without a user password, using an OS-managed random key."""
+    raw_source = Path(path).expanduser()
+    if raw_source.is_symlink(): raise ValueError("Символические ссылки нельзя шифровать напрямую.")
+    source = raw_source.resolve(strict=True)
+    if kind not in {"file", "folder"}: raise ValueError("Тип объекта должен быть file или folder.")
+    if kind == "file" and not source.is_file(): raise ValueError("Выбранный объект не является файлом.")
+    if kind == "folder" and not source.is_dir(): raise ValueError("Выбранный объект не является папкой.")
+    destination = source.with_name(source.name + ".jvault")
+    if destination.exists(): raise FileExistsError(f"Файл хранилища уже существует: {destination}")
+    archive_path = None
+    try:
+        if kind == 'folder':
+            fd, archive_path = tempfile.mkstemp(prefix="jarvis-vault-", suffix=".zip", dir=source.parent)
+            os.close(fd)
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for item in sorted(source.rglob("*")):
+                    if item.is_symlink(): raise VaultError(f"Папка содержит символическую ссылку: {item}")
+                    if item.is_file(): archive.write(item, item.relative_to(source).as_posix())
+                    elif item.is_dir(): archive.writestr(item.relative_to(source).as_posix().rstrip("/") + "/", b"")
+            payload = Path(archive_path)
+        else: payload = source
+        _write_encrypted_auto(payload, destination, kind, source.name)
+        return destination
+    finally:
+        if archive_path:
+            try: os.unlink(archive_path)
+            except OSError: pass
 def _write_encrypted(source: Path, destination: Path, password: str, kind: str, original_name: str):
     salt, nonce = os.urandom(SALT_SIZE), os.urandom(NONCE_SIZE)
     params = {
@@ -150,7 +208,7 @@ def _read_header(stream):
         raise VaultError("Заголовок хранилища обрезан.")
     try:
         header = json.loads(header_bytes.decode("utf-8"))
-        if header["version"] != VERSION or header["kdf"] != "argon2id" or header["cipher"] != "aes-256-gcm":
+        if header["version"] != VERSION or header["kdf"] not in {"argon2id", "os-keyring"} or header["cipher"] != "aes-256-gcm":
             raise ValueError
         salt, nonce = bytes.fromhex(header["salt"]), bytes.fromhex(header["nonce"])
         if len(salt) != SALT_SIZE or len(nonce) != NONCE_SIZE:
@@ -166,14 +224,19 @@ def _decrypt_to_temp(vault: Path, password: str, temp_path: Path, header_out: di
     with vault.open("rb") as inp:
         header, prefix, salt, nonce = _read_header(inp)
         header_out.update(header)
-        params = header.get("kdf_params") or {}
-        # Refuse unreasonable KDF values from untrusted containers.
-        time_cost = int(params.get("time_cost", 0))
-        memory_kib = int(params.get("memory_kib", 0))
-        parallelism = int(params.get("parallelism", 0))
-        if not (1 <= time_cost <= 10 and 8192 <= memory_kib <= 1048576 and 1 <= parallelism <= 16):
-            raise VaultError("Параметры Argon2id в хранилище недопустимы.")
-        key = _derive_key(password, salt, params)
+        if header["kdf"] == "os-keyring":
+            key_id = header.get("key_id")
+            if not isinstance(key_id, str) or not key_id or len(key_id) > 128: raise VaultError("Некорректный идентификатор системного ключа.")
+            try:
+                stored = keyring.get_password("JARVIS Vault", key_id)
+                key = bytes.fromhex(stored) if stored else b""
+            except Exception as exc: raise VaultError("Не удалось получить ключ из системного хранилища учётных данных.") from exc
+            if len(key) != KEY_SIZE: raise VaultError("Ключ этого хранилища отсутствует в системном хранилище. Возможно, профиль пользователя был переустановлен.")
+        else:
+            params = header.get("kdf_params") or {}
+            time_cost = int(params.get("time_cost", 0)); memory_kib = int(params.get("memory_kib", 0)); parallelism = int(params.get("parallelism", 0))
+            if not (1 <= time_cost <= 10 and 8192 <= memory_kib <= 1048576 and 1 <= parallelism <= 16): raise VaultError("Параметры Argon2id в хранилище недопустимы.")
+            key = _derive_key(password, salt, params)
         inp.seek(0, os.SEEK_END)
         end = inp.tell()
         ciphertext_start = len(prefix)
@@ -259,6 +322,32 @@ def decrypt_vault(vault_path: str | Path, password: str, output_dir: str | Path 
             pass
 
 
+def decrypt_vault_auto(vault_path: str | Path, output_dir: str | Path | None = None) -> Path:
+    """Decrypt a vault whose random key is held by the OS credential store."""
+    vault = Path(vault_path).expanduser().resolve(strict=True)
+    if not vault.is_file(): raise ValueError("Хранилище должно быть файлом.")
+    with vault.open("rb") as stream: header, _, _, _ = _read_header(stream)
+    if header["kdf"] != "os-keyring": raise VaultError("Это старое хранилище с паролем. Для него требуется прежний пароль.")
+    name = Path(str(header.get("name", ""))).name
+    if not name or name in {".", ".."}: raise VaultError("В хранилище указано некорректное имя объекта.")
+    base = Path(output_dir).expanduser().resolve() if output_dir else vault.parent
+    base.mkdir(parents=True, exist_ok=True)
+    destination = base / name
+    if destination.exists(): raise FileExistsError(f"Нельзя перезаписать существующий объект: {destination}")
+    fd, temp_name = tempfile.mkstemp(prefix=".jarvis-decrypt-", dir=base); os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        verified_header = {}
+        _decrypt_to_temp(vault, '', temp_path, verified_header)
+        if verified_header["kind"] == "folder":
+            staging = Path(tempfile.mkdtemp(prefix=".jarvis-folder-", dir=base))
+            try: _safe_extract(temp_path, staging); os.replace(staging, destination)
+            except Exception: shutil.rmtree(staging, ignore_errors=True); raise
+        else: os.replace(temp_path, destination)
+        return destination
+    finally:
+        try: temp_path.unlink()
+        except OSError: pass
 def write_vault_snapshot(vault_path: str | Path, password: str, payload: bytes,
                          original_name: str, *, max_bytes: int = 512 * 1024 * 1024) -> Path:
     """Atomically replace a folder vault from an in-memory ZIP snapshot.
