@@ -6,6 +6,10 @@ if [[ ! -x "$PYTHON" ]]; then
   echo "Не найдено виртуальное окружение: $PYTHON" >&2
   exit 1
 fi
+if ! ldconfig -p 2>/dev/null | grep -q 'libfuse.so.2'; then
+  echo "Не найдена libfuse.so.2. На Arch Linux установи: sudo pacman -S fuse2" >&2
+  exit 1
+fi
 if ! command -v update-mime-database >/dev/null 2>&1; then
   echo "Не найдена update-mime-database (пакет shared-mime-info)." >&2
   exit 1
