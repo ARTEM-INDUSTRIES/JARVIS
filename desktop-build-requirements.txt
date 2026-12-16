@@ -6,6 +6,7 @@ piper-tts
 ddgs
 onnxruntime
 pyinstaller>=6.10,<7
+# PySide6 6.11.x deployment uses Nuitka 4.1.1+; keep its compiler backend current.
 nuitka>=4.1.1,<5
 ordered-set
 zstandard
