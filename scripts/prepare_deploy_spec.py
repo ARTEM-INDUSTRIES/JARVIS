@@ -26,7 +26,7 @@ config["app"]["project_dir"] = str(root)
 config["app"]["input_file"] = str(entry.as_posix())
 config["app"]["exec_directory"] = "dist"
 config["python"]["python_path"] = sys.executable
-config["nuitka"]["mode"] = "standalone"
+config["nuitka"]["mode"] = "onefile"
 
 qml_files = []
 for candidate in ("ui/qml/Desktop.qml", "ui/qml/Mobile.qml", "android_app/ui/qml/Android.qml"):
@@ -37,6 +37,11 @@ config["qt"]["qml_files"] = ",".join(qml_files)
 extra = [
     # GitHub Actions is non-interactive; let Nuitka fetch its required Windows dependency scanner.
     "--assume-yes-for-downloads",
+    # Skip payload compression to reduce the slow final onefile packaging pass.
+    "--onefile-no-compression",
+    # Reuse extracted runtime files between launches without shipping sidecar files.
+    "--onefile-cache-mode=cached",
+    "--onefile-tempdir-spec={CACHE_DIR}/Jarvis/{VERSION}",
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
 ]
