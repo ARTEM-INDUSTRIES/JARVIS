@@ -47,8 +47,8 @@ extra = [
 for folder in ("voices", "wakewords", "assets"):
     if (root / folder).is_dir():
         extra.append(f"--include-data-dir={folder}={folder}")
-for package in ("openwakeword", "faster_whisper", "piper", "sounddevice", "ddgs", "onnxruntime"):
-    extra.append(f"--include-package={package}")
+# Nuitka onefile follows static imports automatically. Do not force whole
+# package trees here: imports used by Jarvis are already discovered from code.
 old = config["nuitka"].get("extra_args", "").split()
 for item in extra:
     if item not in old:
