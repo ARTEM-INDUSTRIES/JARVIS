@@ -228,7 +228,7 @@ class TodoManager:
             r"^" + action + r"\s+(?:мне\s+)?(.+?)\s+в\s+(?:мой\s+)?" + todo_name + r"$",
         )
         title = next((match.group(1) for pattern in add_patterns
-                      if (match := re.match(pattern, raw_text, re.IGNORECASE))), None)
+                      if (match := re.match(pattern, text))), None)
         if title:
             self._pending_add_until = 0.0
             try:
