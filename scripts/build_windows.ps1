@@ -29,10 +29,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Python syntax validation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Could not prepare pysidedeploy.spec.' }
 
 Write-Host 'Verifying Nuitka build dependency...'
-& $Python -m pip install "nuitka>=2.4,<3" ordered-set zstandard
+& $Python -m pip install "nuitka>=4.1.1,<5" ordered-set zstandard
 if ($LASTEXITCODE -ne 0) { throw 'Could not install Nuitka build dependencies.' }
 & $Python -c "import nuitka, ordered_set, zstandard"
 if ($LASTEXITCODE -ne 0) { throw 'Nuitka build dependencies are not importable.' }
+& $Python -m nuitka --version
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify Nuitka version.' }
 
 # onefile-no-compression saves the expensive final payload compression pass.
 # Cached extraction makes subsequent launches faster; it does not add sidecar files.
