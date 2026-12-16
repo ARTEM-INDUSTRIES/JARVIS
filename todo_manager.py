@@ -227,8 +227,17 @@ class TodoManager:
             # "Добавь сделать видео в список задач"
             r"^" + action + r"\s+(?:мне\s+)?(.+?)\s+в\s+(?:мой\s+)?" + todo_name + r"$",
         )
-        title = next((match.group(1) for pattern in add_patterns
-                      if (match := re.match(pattern, text))), None)
+        # A colon-delimited command is an explicit title boundary, so retain
+        # the user's capitalization ("CS", "JARVIS", etc.). Other voice
+        # variants keep the historical case-folded transcription behavior.
+        explicit = re.match(
+            r"^" + action + r"\\s+(?:мне\\s+)?(?:пожалуйста\\s+)?задачу\\s*:\\s*(.+)$",
+            raw_text, re.IGNORECASE,
+        )
+        title = explicit.group(1) if explicit else next(
+            (match.group(1) for pattern in add_patterns
+             if (match := re.match(pattern, text))), None
+        )
         if title:
             self._pending_add_until = 0.0
             try:
