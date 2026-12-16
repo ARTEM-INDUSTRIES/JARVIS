@@ -232,7 +232,7 @@ Release builds are automated with GitHub Actions. The current build matrix is do
 
 ### Linux AppImage
 
-The Linux workflow uses Ubuntu 22.04, Python 3.11, PySide6 deployment tooling/Nuitka, and AppImageTool.
+The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller in one-file mode, and AppImageTool. The resulting AppImage contains a single self-extracting Jarvis executable with its Python, Qt/PySide6, QML, and configured Piper voice payload bundled inside.
 
 The main build script is:
 
