@@ -3,6 +3,7 @@
 import argparse
 import logging
 import signal
+import shutil
 import sys
 from pathlib import Path
 
@@ -42,6 +43,59 @@ def load_config(path):
     return cfg
 
 
+
+def prepare_frozen_runtime(config_path):
+    """Seed mutable config/runtime models from the PyInstaller one-file payload."""
+    if not getattr(sys, "frozen", False):
+        return
+
+    bundle_root = Path(getattr(sys, "_MEIPASS", HERE))
+    config_path = Path(config_path).expanduser()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+
+    bundled_config = bundle_root / "config.yaml"
+    if not config_path.exists():
+        if not bundled_config.is_file():
+            raise FileNotFoundError(f"Bundled config.yaml is missing: {bundled_config}")
+        temporary = config_path.with_name(config_path.name + ".tmp")
+        shutil.copy2(bundled_config, temporary)
+        temporary.chmod(0o600)
+        temporary.replace(config_path)
+
+    user_config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    tts = user_config.get("tts") or {}
+    configured_voice = Path(str(tts.get("voice", "")))
+    if (configured_voice.is_absolute() or not configured_voice.parts
+            or ".." in configured_voice.parts or configured_voice.parts[0] != "voices"
+            or configured_voice.suffix != ".onnx"):
+        raise ValueError(f"Unsafe configured Piper voice path: {configured_voice}")
+
+    # Brain resolves relative assets from the user config directory. Extract the
+    # embedded voice there once, while leaving any user-managed replacement intact.
+    for relative in (configured_voice, Path(str(configured_voice) + ".json")):
+        source = bundle_root / relative
+        target = config_path.parent / relative
+        if source.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+
+    wake = user_config.get("wake") or {}
+    words = wake.get("words") or []
+    if isinstance(words, str):
+        words = [words]
+    for word in words:
+        relative = Path(str(word))
+        if (relative.suffix.lower() not in {".onnx", ".tflite"}
+                or relative.is_absolute() or ".." in relative.parts
+                or not relative.parts or relative.parts[0] != "wakewords"):
+            continue
+        source = bundle_root / relative
+        target = config_path.parent / relative
+        if source.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", type=Path, default=HERE / "config.yaml")
@@ -56,6 +110,7 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
         datefmt="%H:%M:%S",
     )
+    prepare_frozen_runtime(args.config)
     cfg = load_config(args.config)
     app = QApplication(sys.argv)
     signal.signal(signal.SIGINT, signal.SIG_DFL)
