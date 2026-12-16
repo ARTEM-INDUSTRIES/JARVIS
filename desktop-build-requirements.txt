@@ -6,7 +6,7 @@ piper-tts
 ddgs
 onnxruntime
 pyinstaller>=6.10,<7
-nuitka>=2.4,<3
+nuitka>=4.1.1,<5
 ordered-set
 zstandard
 keyring>=25,<27
