@@ -2,7 +2,7 @@
 
 | Target | GitHub Actions runner | Artifact | Build tool |
 |---|---|---|---|
-| Linux x86_64 | `ubuntu-22.04` | `Jarvis-Linux-x86_64.AppImage` | `pyside6-deploy` / Nuitka + AppImageTool |
+| Linux x86_64 | `ubuntu-22.04` | `Jarvis-Linux-x86_64.AppImage` | PyInstaller `--onefile` + AppImageTool |
 | Windows x64 | `windows-2022` | `Jarvis-Windows-x64.zip` (contains `Jarvis.exe` and runtime files) | `pyside6-deploy` / Nuitka + MSVC 2022 |
 | Android ARM64 | `ubuntu-22.04` | `Jarvis-Android-arm64-debug.apk` | `pyside6-android-deploy` 6.12.1 + Buildozer |
 
