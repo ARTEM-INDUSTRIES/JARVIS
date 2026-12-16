@@ -1,11 +1,9 @@
 -r ci-requirements.txt
-# Runtime packages included by the desktop standalone/AppImage build.
+# Runtime packages included by the desktop PyInstaller one-file/AppImage build.
 openwakeword
 faster-whisper
 piper-tts
 ddgs
 onnxruntime
-nuitka
-ordered-set
-zstandard
+pyinstaller>=6.10,<7
 keyring>=25,<27
