@@ -103,10 +103,13 @@ class TodoManager:
 
         normalized = [(task, self._normalize(task["title"])) for task in self._tasks]
         exact = [task for task, candidate in normalized if candidate == wanted]
-        if len(exact) == 1:
+        if exact:
+            # An exact title is still ambiguous when a longer title also
+            # contains it (e.g. "Сделать видео" vs "Сделать видео для YouTube").
+            if len(exact) != 1 or any(candidate != wanted and wanted in candidate
+                                       for _, candidate in normalized):
+                return None
             return exact[0]
-        if len(exact) > 1:
-            return None
 
         partial = [task for task, candidate in normalized if wanted in candidate]
         if len(partial) == 1:
@@ -185,10 +188,11 @@ class TodoManager:
 
     def handle_voice(self, phrase: str):
         """Return (handled, response, should_open_list) for natural To-Do voice phrases."""
-        text = self._normalize(phrase)
-        # Whisper may include the wake phrase in the transcript. Remove common
-        # English/Russian variants before matching the actual command.
-        text = re.sub(r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис)[, ]+", "", text)
+        # Keep a display-preserving copy for task titles; use case-folded text
+        # only for intent matching so names such as "CS" and "JARVIS" survive.
+        raw_text = str(phrase).strip()
+        raw_text = re.sub(r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис)[, ]+", "", raw_text, flags=re.IGNORECASE)
+        text = self._normalize(raw_text)
         if not text:
             return False, "", False
 
@@ -224,7 +228,7 @@ class TodoManager:
             r"^" + action + r"\s+(?:мне\s+)?(.+?)\s+в\s+(?:мой\s+)?" + todo_name + r"$",
         )
         title = next((match.group(1) for pattern in add_patterns
-                      if (match := re.match(pattern, text))), None)
+                      if (match := re.match(pattern, raw_text, re.IGNORECASE))), None)
         if title:
             self._pending_add_until = 0.0
             try:
@@ -242,7 +246,7 @@ class TodoManager:
             if not re.match(r"^(?:что|почему|зачем|когда|где|сколько|погода|открой|покажи|удали|убери|отмени|отметь)\b", text):
                 self._pending_add_until = 0.0
                 try:
-                    task = self.add_task(text)
+                    task = self.add_task(raw_text)
                 except ValueError as exc:
                     return True, str(exc), True
                 return True, f"Добавил задачу: {task['title']}.", True
@@ -252,16 +256,18 @@ class TodoManager:
         match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:убери|удали)\s+задачу\s*[:,-]?\s*(.+)$", text)
         if match:
             title = match.group(1)
-            if self.remove_task(title):
-                return True, f"Удалил задачу: {title}.", True
+            task = self._find(title)
+            if task is not None and self.remove_task(task["title"]):
+                return True, f"Удалил задачу: {task['title']}.", True
             return True, f"Не нашёл однозначно задачу: {title}.", True
 
         # "Отмени задачу" means undo completion; it does not delete the task.
         match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отмени|сними)\s+(?:выполнение\s+)?задач[уы]\s*[:,-]?\s*(.+)$", text)
         if match:
             title = match.group(1)
-            if self.set_completed(title, False):
-                return True, f"Снял отметку о выполнении задачи: {title}.", True
+            task = self._find(title)
+            if task is not None and self.set_completed(task["title"], False):
+                return True, f"Снял отметку о выполнении задачи: {task['title']}.", True
             return True, f"Не нашёл однозначно задачу: {title}.", True
 
         match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?(?:отметь|пометь)\s+задачу\s*[:,-]?\s*(.+?)\s+(?:как\s+)?выполненн(?:ой|ую|а|о)$", text)
@@ -269,8 +275,9 @@ class TodoManager:
             match = re.match(r"^(?:(?:jarvis|джарвис)\s+)?выполни\s+задачу\s*[:,-]?\s*(.+)$", text)
         if match:
             title = match.group(1)
-            if self.set_completed(title, True):
-                return True, f"Отметил задачу выполненной: {title}.", True
+            task = self._find(title)
+            if task is not None and self.set_completed(task["title"], True):
+                return True, f"Отметил задачу выполненной: {task['title']}.", True
             return True, f"Не нашёл однозначно задачу: {title}.", True
 
         return False, "", False
