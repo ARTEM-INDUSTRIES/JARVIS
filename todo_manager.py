@@ -231,7 +231,7 @@ class TodoManager:
         # the user's capitalization ("CS", "JARVIS", etc.). Other voice
         # variants keep the historical case-folded transcription behavior.
         explicit = re.match(
-            r"^" + action + r"\\s+(?:мне\\s+)?(?:пожалуйста\\s+)?задачу\\s*:\\s*(.+)$",
+            r"^" + action + r"\s+(?:мне\s+)?(?:пожалуйста\s+)?задачу\s*:\s*(.+)$",
             raw_text, re.IGNORECASE,
         )
         title = explicit.group(1) if explicit else next(
