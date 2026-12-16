@@ -41,7 +41,6 @@ extra = [
     "--onefile-no-compression",
     # Reuse extracted runtime files between launches without shipping sidecar files.
     "--onefile-cache-mode=cached",
-    "--onefile-tempdir-spec={CACHE_DIR}/Jarvis/{VERSION}",
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
 ]
