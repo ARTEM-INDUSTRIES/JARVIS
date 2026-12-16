@@ -41,6 +41,10 @@ extra = [
     "--onefile-no-compression",
     # Reuse extracted runtime files between launches without shipping sidecar files.
     "--onefile-cache-mode=cached",
+    # Make the MSVC phase observable and avoid oversubscribing hosted runners.
+    "--jobs=2",
+    "--show-progress",
+    "--show-scons",
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
 ]
