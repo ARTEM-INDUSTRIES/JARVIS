@@ -18,7 +18,7 @@ if (!(Get-Command dumpbin -ErrorAction SilentlyContinue)) {
 }
 
 # Keep the Nuitka build tree between steps in this job; clean only final output.
-foreach ($Path in @('dist', 'build')) {
+foreach ($Path in @('dist', 'build', 'deployment')) {
     if (Test-Path $Path) { Remove-Item $Path -Recurse -Force }
 }
 
@@ -37,24 +37,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Nuitka build dependencies are not importable.'
 if ($LASTEXITCODE -ne 0) { throw 'Could not verify Nuitka version.' }
 
 # onefile-no-compression saves the expensive final payload compression pass.
-# Cached extraction makes subsequent launches faster; it does not add sidecar files.
+# Temporary onefile extraction avoids COMPANY/PRODUCT/VERSION metadata requirements.
 Write-Host 'Compiling the single-file Jarvis.exe with Nuitka...'
 & pyside6-deploy -c pysidedeploy.spec --force --mode onefile --keep-deployment-files --verbose
 if ($LASTEXITCODE -ne 0) { throw 'pyside6-deploy onefile build failed.' }
 
-$ExeCandidates = @(
-    Get-ChildItem -Path @('dist', 'deployment') -Filter 'Jarvis.exe' -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notlike '*\release\*' }
-)
-if ($ExeCandidates.Count -eq 0) {
-    $ExeCandidates = @(Get-ChildItem -Path @('dist', 'deployment') -Filter '*.exe' -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notlike '*\release\*' })
+$ExePath = Join-Path $Root 'deployment/jarvis_ui.exe'
+if (!(Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+    $OtherExecutables = @(
+        Get-ChildItem -Path @('dist', 'deployment') -Filter '*.exe' -File -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty FullName
+    )
+    $Found = if ($OtherExecutables.Count) { $OtherExecutables -join '; ' } else { 'none' }
+    throw "Nuitka did not produce the expected onefile executable at '$ExePath'. Other EXE files found: $Found. Check the Nuitka FATAL/ERROR message above."
 }
-if ($ExeCandidates.Count -ne 1) {
-    throw "Expected exactly one onefile EXE under dist; found $($ExeCandidates.Count)."
-}
+$Exe = Get-Item -LiteralPath $ExePath
 
-$Exe = $ExeCandidates[0]
 if ($Exe.Length -lt 10MB) {
     throw "Jarvis.exe is unexpectedly small ($($Exe.Length) bytes); refusing to publish a likely incomplete onefile."
 }
