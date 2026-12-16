@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: jarvis-release-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer commit on the same ref should supersede a stuck or outdated build.
+  cancel-in-progress: true
 
 jobs:
   build-linux-appimage:
