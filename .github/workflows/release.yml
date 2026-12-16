@@ -90,20 +90,13 @@ jobs:
           python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py
           python -c "from platform_adapter import PLATFORM; print(PLATFORM.system); print(PLATFORM.capabilities())"
           if (!(Test-Path 'ui/qml/Desktop.qml')) { throw 'Desktop QML missing' }
-      - name: Cache Nuitka compiler cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/nuitka-cache
-          key: ${{ runner.os }}-nuitka-${{ hashFiles('desktop-build-requirements.txt', 'scripts/prepare_deploy_spec.py') }}
-          restore-keys: |
-            ${{ runner.os }}-nuitka-
-      - name: Build standalone Windows application
+      - name: Build single-file Windows executable
         shell: pwsh
         run: .\scripts\build_windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-Windows-x64
-          path: dist/release/Jarvis-Windows-x64.zip
+          path: dist/release/Jarvis.exe
           if-no-files-found: error
           retention-days: 30
 
