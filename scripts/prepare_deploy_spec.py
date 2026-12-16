@@ -39,8 +39,9 @@ extra = [
     "--assume-yes-for-downloads",
     # Skip payload compression to reduce the slow final onefile packaging pass.
     "--onefile-no-compression",
-    # Reuse extracted runtime files between launches without shipping sidecar files.
-    "--onefile-cache-mode=cached",
+    # Use a unique temporary extraction directory; cached mode requires version metadata
+    # (COMPANY/PRODUCT/VERSION), which this project intentionally does not define.
+    "--onefile-cache-mode=temporary",
     # Make the MSVC phase observable and avoid oversubscribing hosted runners.
     "--jobs=2",
     "--show-progress",
