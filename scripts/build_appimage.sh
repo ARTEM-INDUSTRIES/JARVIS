@@ -46,9 +46,9 @@ ARGS=(
   --workpath dist/pyinstaller-work
   --specpath dist/pyinstaller-spec
   --paths .
-  --add-data "config.yaml:."
-  --add-data "ui/qml:ui/qml"
-  --add-data "voices:voices"
+  --add-data "$ROOT/config.yaml:."
+  --add-data "$ROOT/ui/qml:ui/qml"
+  --add-data "$ROOT/voices:voices"
   --collect-all PySide6
   --collect-all shiboken6
   --collect-all openwakeword
@@ -77,7 +77,7 @@ ARGS=(
 )
 for optional_dir in wakewords assets; do
   if [[ -d "$optional_dir" ]]; then
-    ARGS+=(--add-data "$optional_dir:$optional_dir")
+    ARGS+=(--add-data "$ROOT/$optional_dir:$optional_dir")
   fi
 done
 
