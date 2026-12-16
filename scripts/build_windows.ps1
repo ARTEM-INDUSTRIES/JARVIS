@@ -58,7 +58,20 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Could not prepare pysidedeploy.spec.'
 }
 
-# 5. Build single-file application
+# 5. Ensure Nuitka is installed into the exact interpreter used by pyside6-deploy.
+# pyside6-deploy invokes this interpreter with "-m nuitka"; relying on an
+# indirect/transitive install caused Windows release builds to fail at runtime.
+Write-Host "Verifying Nuitka build dependency..."
+& $Python -m pip install "nuitka>=2.4,<3" ordered-set zstandard
+if ($LASTEXITCODE -ne 0) {
+    throw 'Could not install Nuitka build dependencies.'
+}
+& $Python -c "import nuitka, ordered_set, zstandard"
+if ($LASTEXITCODE -ne 0) {
+    throw 'Nuitka is not importable by the Python interpreter used for the build.'
+}
+
+# 6. Build single-file application
 Write-Host "Building Jarvis in onefile mode..."
 
 & pyside6-deploy -c pysidedeploy.spec --force --mode onefile --keep-deployment-files --verbose
@@ -67,7 +80,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'pyside6-deploy onefile build failed.'
 }
 
-# 6. Find the newly built executable
+# 7. Find the newly built executable
 $ExeCandidates = @(
     Get-ChildItem -Path 'dist' -Filter 'Jarvis.exe' -File -Recurse
 )
@@ -90,7 +103,7 @@ $Exe = $ExeCandidates[0]
 
 Write-Host "Selected executable: $($Exe.FullName)"
 
-# 7. Create clean release directory
+# 8. Create clean release directory
 $ReleaseDir = Join-Path $Root 'dist/release'
 $AppDir = Join-Path $ReleaseDir 'Jarvis'
 
@@ -99,7 +112,7 @@ New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
 # Copy ONLY the executable
 Copy-Item -Path $Exe.FullName -Destination (Join-Path $AppDir 'Jarvis.exe')
 
-# 8. Create ZIP with a Jarvis folder
+# 9. Create ZIP with a Jarvis folder
 $Zip = Join-Path $ReleaseDir 'Jarvis-Windows-x64.zip'
 
 if (Test-Path $Zip) {
@@ -111,7 +124,7 @@ Compress-Archive `
     -DestinationPath $Zip `
     -CompressionLevel Optimal
 
-# 9. Verify archive structure
+# 10. Verify archive structure
 $Listing = @(tar -tf $Zip)
 
 if ($LASTEXITCODE -ne 0) {
