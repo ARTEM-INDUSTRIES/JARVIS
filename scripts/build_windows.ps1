@@ -41,11 +41,11 @@ Write-Host 'Compiling the single-file Jarvis.exe with Nuitka...'
 if ($LASTEXITCODE -ne 0) { throw 'pyside6-deploy onefile build failed.' }
 
 $ExeCandidates = @(
-    Get-ChildItem -Path 'dist' -Filter 'Jarvis.exe' -File -Recurse |
+    Get-ChildItem -Path @('dist', 'deployment') -Filter 'Jarvis.exe' -File -Recurse -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notlike '*\release\*' }
 )
 if ($ExeCandidates.Count -eq 0) {
-    $ExeCandidates = @(Get-ChildItem -Path 'dist' -Filter '*.exe' -File -Recurse |
+    $ExeCandidates = @(Get-ChildItem -Path @('dist', 'deployment') -Filter '*.exe' -File -Recurse -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notlike '*\release\*' })
 }
 if ($ExeCandidates.Count -ne 1) {
