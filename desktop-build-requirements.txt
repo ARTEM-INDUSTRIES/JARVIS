@@ -1,9 +1,12 @@
 -r ci-requirements.txt
-# Runtime packages included by the desktop PyInstaller one-file/AppImage build.
+# Linux AppImage uses PyInstaller; Windows pyside6-deploy still uses Nuitka.
 openwakeword
 faster-whisper
 piper-tts
 ddgs
 onnxruntime
 pyinstaller>=6.10,<7
+nuitka>=2.4,<3
+ordered-set
+zstandard
 keyring>=25,<27
