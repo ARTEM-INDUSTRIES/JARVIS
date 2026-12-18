@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup: virtualenv, Python packages, wake-word models, Piper voice, Ollama model.
+# One-time setup: virtualenv, Python packages, wake-word models, Silero TTS model, Ollama model.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -23,10 +23,20 @@ if ! pip install -q "openwakeword>=0.6" 2>/dev/null; then
 fi
 python -c "import openwakeword.utils as u; u.download_models()"
 
-say "Downloading the Piper voice from config.yaml"
-VOICE=$(python -c "import yaml,pathlib; print(pathlib.Path(yaml.safe_load(open('config.yaml'))['tts']['voice']).stem)")
-mkdir -p voices
-python -m piper.download_voices "$VOICE" --download-dir voices
+say "Downloading the configured Silero TTS model"
+python - <<'PY'
+import torch
+torch.hub.load(
+    repo_or_dir="snakers4/silero-models",
+    model="silero_tts",
+    language="ru",
+    speaker="v4_ru",
+    trust_repo=True,
+    force_reload=False,
+    verbose=False,
+)
+print("Silero TTS model is ready.")
+PY
 
 say "Checking audio"
 if ! python -c "import sounddevice" 2>/dev/null; then
