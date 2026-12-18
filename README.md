@@ -198,6 +198,10 @@ Voice commands supported by the desktop assistant:
 
 The Android companion can open the same list from its **Задачи** button or by sending a supported To-Do phrase in chat.
 
+### Text-to-speech
+
+Desktop voice output uses **Silero TTS** with the Russian `v4_ru` model and the masculine `aidar` speaker by default. The model runs locally on the CPU. On first setup or first launch, JARVIS downloads the model from the Silero model repository into the local Torch Hub cache; subsequent speech synthesis uses that cached model. An Internet connection is therefore required for the initial model download, but not for later TTS inference.
+
 ### Required language model
 
 The recommended model is **Qwen3 8B**. Install it through Ollama:
@@ -232,7 +236,7 @@ Release builds are automated with GitHub Actions. The current build matrix is do
 
 ### Linux AppImage
 
-The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller in one-file mode, and AppImageTool. The resulting AppImage contains a single self-extracting Jarvis executable with its Python, Qt/PySide6, QML, and configured Piper voice payload bundled inside.
+The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller in one-file mode, and AppImageTool. The resulting AppImage contains a single self-extracting Jarvis executable with its Python, Qt/PySide6, QML, and Silero TTS runtime. The Silero Russian model is downloaded into the user's Torch Hub cache on first launch and reused locally afterward.
 
 The main build script is:
 
