@@ -39,8 +39,11 @@ llm:
   think: false                # set false to switch off reasoning on "thinking" models (qwen3, deepseek-r1)
 
 tts:
-  voice: voices/ru_RU-ruslan-medium.onnx   # Italian: voices/it_IT-paola-medium.onnx
-  speed: 0.7                     # 1.15 = a bit faster
+  language: ru
+  model: v4_ru
+  speaker: aidar              # Male Russian Silero voice
+  sample_rate: 48000
+  threads: 2
 
 personality: |
   Ты Jarvis — локальный интеллектуальный помощник пользователя на Arch Linux.
