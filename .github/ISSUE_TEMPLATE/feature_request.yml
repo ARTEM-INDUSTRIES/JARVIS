@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest an idea or improvement for JARVIS.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: feature-description
+    attributes:
+      label: Feature description
+      description: Describe the feature you would like to see.
+      placeholder: Explain your idea...
+    validations:
+      required: true
