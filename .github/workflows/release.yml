@@ -41,21 +41,6 @@ jobs:
           python -m pip install -r desktop-build-requirements.txt
       - name: Validate source tree
         run: bash scripts/ci_validate.sh
-      - name: Download configured Piper voice
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          VOICE_PATH="$(python -c "import yaml; print(yaml.safe_load(open('config.yaml', encoding='utf-8'))['tts']['voice'])")"
-          case "$VOICE_PATH" in
-            voices/*.onnx) ;;
-            *) echo "Expected a repository-relative voices/*.onnx path, got: $VOICE_PATH" >&2; exit 2 ;;
-          esac
-          VOICE_NAME="$(basename "$VOICE_PATH" .onnx)"
-          mkdir -p voices
-          python -m piper.download_voices "$VOICE_NAME" --download-dir voices
-          test -s "$VOICE_PATH"
-          test -s "$VOICE_PATH.json"
-          echo "Prepared Piper voice: $VOICE_PATH"
       - name: Build PyInstaller one-file AppImage
         run: bash scripts/build_appimage.sh
       - uses: actions/upload-artifact@v4
