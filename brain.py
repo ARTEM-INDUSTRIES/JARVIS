@@ -1,4 +1,4 @@
-"""Voice pipeline: wake word -> record -> faster-whisper -> Ollama -> Piper.
+"""Voice pipeline: wake word -> record -> faster-whisper -> Ollama -> Silero TTS.
 
 Runs in a background thread and talks to the eyes window through Qt signals.
 """
@@ -169,21 +169,28 @@ class Brain(threading.Thread):
         self.stt = WhisperModel(c["stt"]["model"], device=c["stt"]["device"],
                                 compute_type=c["stt"]["compute_type"])
 
-        voice_path = self.path(c["tts"]["voice"])
-        log.info("Loading Piper voice %s", voice_path)
-        if not voice_path.exists():
-            raise FileNotFoundError(f"voice not found: {voice_path} (run setup.sh)")
-        from piper import PiperVoice
-        self.voice = PiperVoice.load(str(voice_path))
-        self.tts_rate = self.voice.config.sample_rate
-        self.syn_config = None
-        speed = float(c["tts"].get("speed") or 1.0)
-        if speed != 1.0:
-            try:
-                from piper import SynthesisConfig
-                self.syn_config = SynthesisConfig(length_scale=1.0 / speed)
-            except ImportError:
-                pass
+        tts_cfg = c.get("tts", {})
+        language = str(tts_cfg.get("language") or "ru").strip().lower()
+        model_name = str(tts_cfg.get("model") or "v4_ru").strip()
+        self.tts_speaker = str(tts_cfg.get("speaker") or "aidar").strip()
+        self.tts_rate = int(tts_cfg.get("sample_rate") or 48000)
+        if self.tts_rate not in (8000, 24000, 48000):
+            raise ValueError("Silero sample_rate must be 8000, 24000 or 48000 Hz")
+
+        log.info("Loading Silero TTS model %s (%s/%s)", model_name, language, self.tts_speaker)
+        import torch
+        torch.set_num_threads(max(1, int(tts_cfg.get("threads") or 2)))
+        self.voice, _ = torch.hub.load(
+            repo_or_dir="snakers4/silero-models",
+            model="silero_tts",
+            language=language,
+            speaker=model_name,
+            trust_repo=True,
+            force_reload=False,
+            verbose=False,
+        )
+        self.voice.to(torch.device("cpu"))
+        self.voice.eval()
 
         self.warm_up_ollama()
         self.open_audio()
@@ -584,13 +591,21 @@ class Brain(threading.Thread):
                     break
 
     def synth(self, text):
-        v = self.voice
-        if hasattr(v, "synthesize_stream_raw"):            # piper-tts 1.2.x
-            kw = {"length_scale": self.syn_config.length_scale} if self.syn_config else {}
-            data = b"".join(v.synthesize_stream_raw(text, **kw))
-        else:                                              # piper-tts 1.3+
-            data = b"".join(ch.audio_int16_bytes for ch in v.synthesize(text, syn_config=self.syn_config))
-        return resample(np.frombuffer(data, dtype=np.int16), self.tts_rate, self.out_rate)
+        """Synthesize one utterance with the locally cached Silero model."""
+        audio = self.voice.apply_tts(
+            text=text,
+            speaker=self.tts_speaker,
+            sample_rate=self.tts_rate,
+            put_accent=True,
+            put_yo=True,
+        )
+        if hasattr(audio, "detach"):
+            audio = audio.detach().cpu().numpy()
+        audio = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if not audio.size:
+            return np.empty(0, dtype=np.int16)
+        pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype(np.int16)
+        return resample(pcm, self.tts_rate, self.out_rate)
 
     def speaker(self, q):
         """Consumes ("mood", m) / ("say", text) items; synthesizes and plays in order."""
