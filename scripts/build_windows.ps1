@@ -36,6 +36,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Nuitka build dependencies are not importable.'
 & $Python -m nuitka --version
 if ($LASTEXITCODE -ne 0) { throw 'Could not verify Nuitka version.' }
 
+# PySide6 deploy copies its generated executable to dist/Jarvis.exe during
+# finalize(). The deploy tool does not create this parent directory itself.
+New-Item -ItemType Directory -Force -Path (Join-Path $Root 'dist') | Out-Null
+
 # onefile-no-compression saves the expensive final payload compression pass.
 # Temporary onefile extraction avoids COMPANY/PRODUCT/VERSION metadata requirements.
 Write-Host 'Compiling the single-file Jarvis.exe with Nuitka...'
