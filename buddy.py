@@ -21,7 +21,8 @@ DEFAULTS = {
     "stt": {"model": "base.en", "language": "en", "device": "cpu", "compute_type": "int8"},
     "llm": {"url": "http://localhost:11434", "model": "llama3.2:3b", "temperature": 0.7,
             "keep_alive": "30m", "history_turns": 6, "think": None},
-    "tts": {"voice": "voices/en_US-amy-medium.onnx", "speed": 1.0},
+    "tts": {"language": "ru", "model": "v4_ru", "speaker": "aidar",
+            "sample_rate": 48000, "threads": 2},
     "personality": "You are Pip, a small cheerful robot who lives on the user's desktop. "
                    "Keep answers short: one to three sentences.",
 }
@@ -63,21 +64,6 @@ def prepare_frozen_runtime(config_path):
         temporary.replace(config_path)
 
     user_config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    tts = user_config.get("tts") or {}
-    configured_voice = Path(str(tts.get("voice", "")))
-    if (configured_voice.is_absolute() or not configured_voice.parts
-            or ".." in configured_voice.parts or configured_voice.parts[0] != "voices"
-            or configured_voice.suffix != ".onnx"):
-        raise ValueError(f"Unsafe configured Piper voice path: {configured_voice}")
-
-    # Brain resolves relative assets from the user config directory. Extract the
-    # embedded voice there once, while leaving any user-managed replacement intact.
-    for relative in (configured_voice, Path(str(configured_voice) + ".json")):
-        source = bundle_root / relative
-        target = config_path.parent / relative
-        if source.is_file() and not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
 
     wake = user_config.get("wake") or {}
     words = wake.get("words") or []
