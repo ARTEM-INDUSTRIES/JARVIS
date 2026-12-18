@@ -15,23 +15,8 @@ for f in buddy.py jarvis_ui.py brain.py config.yaml ui/qml/Desktop.qml ui/qml/Mo
   [[ -f "$f" ]] || { echo "Missing required file: $f" >&2; exit 2; }
 done
 
-# The configured Piper voice is embedded in the one-file executable. It is
-# copied to the user config directory on first launch by buddy.py.
-VOICE_PATH="$("$PY" - <<'PY'
-import yaml
-from pathlib import Path
-cfg = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
-voice = Path(str((cfg.get("tts") or {}).get("voice", "")))
-if voice.is_absolute() or not voice.parts or ".." in voice.parts or voice.parts[0] != "voices":
-    raise SystemExit(f"Unsafe tts.voice path in config.yaml: {voice}")
-if voice.suffix != ".onnx":
-    raise SystemExit(f"Configured Piper voice must be an .onnx file: {voice}")
-for path in (voice, Path(str(voice) + ".json")):
-    if not path.is_file() or path.stat().st_size == 0:
-        raise SystemExit(f"Required Piper runtime asset is missing: {path}")
-print(voice.as_posix())
-PY
-)"
+# Silero downloads its model into the per-user Torch Hub cache on first launch.
+
 
 rm -rf dist/pyinstaller dist/pyinstaller-work dist/pyinstaller-spec dist/Jarvis.AppDir
 mkdir -p dist/pyinstaller dist/pyinstaller-work dist/pyinstaller-spec
@@ -48,14 +33,14 @@ ARGS=(
   --paths .
   --add-data "$ROOT/config.yaml:."
   --add-data "$ROOT/ui/qml:ui/qml"
-  --add-data "$ROOT/voices:voices"
   --collect-all PySide6
   --collect-all shiboken6
   --collect-all openwakeword
   --collect-all faster_whisper
   --collect-all ctranslate2
   --collect-all av
-  --collect-all piper
+  --collect-all torch
+  --collect-all torchaudio
   --collect-all onnxruntime
   --collect-all sounddevice
   --collect-all numpy
@@ -81,7 +66,7 @@ for optional_dir in wakewords assets; do
   fi
 done
 
-echo "[BUILD] PyInstaller onefile (configured voice: $VOICE_PATH)"
+echo "[BUILD] PyInstaller onefile (Silero TTS runtime)"
 "$PY" -m PyInstaller "${ARGS[@]}" buddy.py
 
 BINARY="$ROOT/dist/pyinstaller/Jarvis"
@@ -149,8 +134,8 @@ HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/jarvis"
 CONFIG="$CONFIG_DIR/config.yaml"
 mkdir -p "$CONFIG_DIR"
-# buddy.py seeds the config and embedded voice from PyInstaller's one-file
-# extraction directory before initializing the application.
+# buddy.py seeds the user config from PyInstaller's one-file extraction
+# directory; Silero model files are cached by Torch Hub in the user profile.
 exec "$HERE/usr/bin/Jarvis" --config "$CONFIG" "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
