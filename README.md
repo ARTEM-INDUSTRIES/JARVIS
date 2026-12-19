@@ -246,7 +246,7 @@ Release builds are automated with GitHub Actions. The current build matrix is do
 
 ### Linux AppImage
 
-The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller in one-file mode, and AppImageTool. The resulting AppImage contains a single self-extracting Jarvis executable with its Python, Qt/PySide6, QML, and Silero TTS runtime. The Silero Russian model is downloaded into the user's Torch Hub cache on first launch and reused locally afterward.
+The Linux workflow uses Ubuntu 22.04, Python 3.11, PyInstaller in one-file mode, and AppImageTool. The resulting AppImage contains a single self-extracting Jarvis executable with its Python, Qt/PySide6, QML, and Piper TTS runtime. The Russian Piper voice is bundled with the AppImage and copied into the user's config directory on first launch.
 
 The main build script is:
 
