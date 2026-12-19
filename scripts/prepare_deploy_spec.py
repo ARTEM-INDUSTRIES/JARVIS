@@ -49,7 +49,7 @@ extra = [
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
 ]
-for folder in ("wakewords", "assets"):
+for folder in ("wakewords", "assets", "voices"):
     if (root / folder).is_dir():
         extra.append(f"--include-data-dir={folder}={folder}")
 # Nuitka onefile follows static imports automatically. Do not force whole
