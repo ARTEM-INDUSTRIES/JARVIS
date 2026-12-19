@@ -43,10 +43,7 @@ DESKTOP
 else
   APP="$HOME/Applications/Jarvis.app"
   mkdir -p "$APP/Contents/MacOS"
-  cat > "$APP/Contents/MacOS/Jarvis" <<'LAUNCHER'
-#!/bin/bash
-exec "$HOME/Jarvis/run.sh"
-LAUNCHER
+  printf '#!/bin/bash\nexec "%s/run.sh"\n' "$INSTALL_DIR" > "$APP/Contents/MacOS/Jarvis"
   chmod +x "$APP/Contents/MacOS/Jarvis"
   cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
