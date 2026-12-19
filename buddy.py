@@ -21,8 +21,7 @@ DEFAULTS = {
     "stt": {"model": "base.en", "language": "en", "device": "cpu", "compute_type": "int8"},
     "llm": {"url": "http://localhost:11434", "model": "llama3.2:3b", "temperature": 0.7,
             "keep_alive": "30m", "history_turns": 6, "think": None},
-    "tts": {"language": "ru", "model": "v4_ru", "speaker": "aidar",
-            "sample_rate": 48000, "threads": 2},
+    "tts": {"voice": "voices/ru_RU-ruslan-medium.onnx", "speed": 0.7},
     "personality": "You are Pip, a small cheerful robot who lives on the user's desktop. "
                    "Keep answers short: one to three sentences.",
 }
