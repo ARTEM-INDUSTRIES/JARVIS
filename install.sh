@@ -19,12 +19,18 @@ fi
 mkdir -p "$(dirname "$INSTALL_DIR")"
 OLD_DIR="$INSTALL_DIR.previous"
 rm -rf "$OLD_DIR"
-[[ ! -d "$INSTALL_DIR" ]] || mv "$INSTALL_DIR" "$OLD_DIR"
+HAD_OLD=0
+if [[ -d "$INSTALL_DIR" ]]; then mv "$INSTALL_DIR" "$OLD_DIR"; HAD_OLD=1; fi
 mv "$TMP/source" "$INSTALL_DIR"
-rm -rf "$OLD_DIR"
 chmod +x "$INSTALL_DIR/run.sh" "$INSTALL_DIR/setup.sh"
 say "Installing dependencies and Piper voice"
-"$INSTALL_DIR/setup.sh"
+if ! "$INSTALL_DIR/setup.sh"; then
+  echo "Installation failed; restoring the previous Jarvis installation." >&2
+  rm -rf "$INSTALL_DIR"
+  if [[ "$HAD_OLD" == 1 ]]; then mv "$OLD_DIR" "$INSTALL_DIR"; fi
+  exit 1
+fi
+rm -rf "$OLD_DIR"
 if [[ "$(uname -s)" == Linux ]]; then
   APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
   mkdir -p "$APP_DIR"
