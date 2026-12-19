@@ -34,7 +34,7 @@ The project currently targets **Linux x86_64**, **Windows x64**, and **Android A
 - **File operations** — list, search, read, write, and edit files in the permitted workspace/project locations.
 - **Computer tools** — run supported commands and interact with services or package managers on supported desktop platforms, subject to platform capabilities and permissions.
 - **System-tray controls** — control the desktop assistant and mute/disable microphone listening from its interface or tray integration where supported.
-- **Configurable models and voice** — adjust the language model, speech-recognition model, voice, and assistant personality.
+- **Configurable models and voice** — adjust the language model, speech-recognition model, Piper voice, and assistant personality.
 - **Morning Show** — a YAML-triggered spoken briefing with OpenWeatherMap weather, clothing advice, and headlines from configured RSS/Atom feeds.
 - **To-Do List** — a persistent task list with voice commands, a desktop window, and a mobile modal synchronized through the authenticated Jarvis Core API.
 - **Cross-platform architecture** — platform-specific operations are isolated behind a platform adapter.
@@ -51,17 +51,27 @@ Some features depend on the operating system, installed services, model availabi
 
 The Android build does not provide arbitrary shell access, desktop service control, or desktop package-manager operations. For computer-management tasks from Android, the application may need to connect to a Jarvis Core running on a desktop.
 
-## Download
+## Download and install
 
-Download the latest available builds from **[GitHub Releases](https://github.com/artemkolba321-spec/JARVIS/releases)**.
+Install Jarvis with one command. The installer detects the operating system, downloads the matching source archive (ZIP on Windows, TAR.GZ on Linux/macOS), installs dependencies and the Russian Piper voice, and creates a desktop/Start-menu launcher.
 
-Choose the artifact for your platform:
+**Linux / macOS**
+```bash
+curl -fsSL https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.sh | bash
+```
 
-- **Linux:** download the AppImage, make it executable, and launch it.
-- **Windows:** download and extract the complete ZIP archive, then run `Jarvis.exe` from the extracted directory. Do not move the EXE away from its bundled runtime files.
-- **Android:** download the ARM64 debug APK and install it using Android's supported sideloading flow. Android may ask you to allow installation from the app used to open the APK.
+**Windows PowerShell**
+```powershell
+irm https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1 | iex
+```
 
-Only download release files from this repository. Because releases are experimental, review release notes before upgrading.
+Default installation locations:
+- Linux/macOS: `~/Jarvis`
+- Windows: `%LOCALAPPDATA%\\Jarvis`
+
+The installer keeps the existing `config.yaml` and Python virtual environment when updating. JARVIS workspace data and vault keys remain outside the installation directory and are not removed. You can also launch manually with `run.sh` or `run.ps1`.
+
+Only download installation scripts from this repository. Because releases are experimental, review release notes before upgrading.
 
 ## How JARVIS works
 
@@ -103,7 +113,7 @@ The desktop interface is implemented with PySide6 and QML. The assistant logic a
 
 JARVIS relies on model tool calling to use its tools, including filesystem operations. A model that can only generate ordinary text is not sufficient for these features. You may choose another Ollama model, but it must support tool/function calling and its exact Ollama model name must be set in `llm.model` in `config.yaml`.
 
-The exact resource requirements depend on the selected language model and speech models. Larger local models require more memory and storage.
+The installer downloads the Russian Piper voice model automatically. The exact resource requirements depend on the selected language model and speech models. Larger local models require more memory and storage.
 
 ### Running from source
 
@@ -200,7 +210,7 @@ The Android companion can open the same list from its **Задачи** button or
 
 ### Text-to-speech
 
-Desktop voice output uses **Silero TTS** with the Russian `v4_ru` model and the masculine `aidar` speaker by default. The model runs locally on the CPU. On first setup or first launch, JARVIS downloads the model from the Silero model repository into the local Torch Hub cache; subsequent speech synthesis uses that cached model. An Internet connection is therefore required for the initial model download, but not for later TTS inference.
+Desktop voice output uses **Piper TTS** with the Russian `v4_ru` model and the masculine `aidar` speaker by default. The model runs locally on the CPU. On first setup or first launch, JARVIS downloads the model from the Piper model repository into the local Torch Hub cache; subsequent speech synthesis uses that cached model. An Internet connection is therefore required for the initial model download, but not for later TTS inference.
 
 ### Required language model
 
