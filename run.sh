@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-cd "$(dirname "$0")"
-# shellcheck disable=SC1091
-. .venv/bin/activate
-exec python buddy.py "$@"
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PY="$ROOT/.venv/bin/python"
+if [[ ! -x "$PY" ]]; then
+  echo "Jarvis is not installed. Run install.sh first." >&2
+  exit 2
+fi
+cd "$ROOT"
+exec "$PY" "$ROOT/buddy.py" "$@"
