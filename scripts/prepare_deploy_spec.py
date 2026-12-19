@@ -48,8 +48,6 @@ extra = [
     "--show-scons",
     "--include-data-dir=ui/qml=ui/qml",
     "--include-data-file=config.yaml=config.yaml",
-    "--include-package=torch",
-    "--include-package=torchaudio",
 ]
 for folder in ("wakewords", "assets"):
     if (root / folder).is_dir():
