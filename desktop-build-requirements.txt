@@ -2,9 +2,6 @@
 # Linux AppImage uses PyInstaller; Windows pyside6-deploy still uses Nuitka.
 openwakeword
 faster-whisper
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.5.1+cpu
-torchaudio==2.5.1+cpu
 ddgs
 onnxruntime
 pyinstaller>=6.10,<7
@@ -13,3 +10,4 @@ nuitka>=4.1.1,<5
 ordered-set
 zstandard
 keyring>=25,<27
+piper-tts>=1.2,<2
