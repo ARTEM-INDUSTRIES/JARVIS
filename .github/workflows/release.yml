@@ -76,6 +76,8 @@ jobs:
           python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py
           python -c "from platform_adapter import PLATFORM; print(PLATFORM.system); print(PLATFORM.capabilities())"
           if (!(Test-Path 'ui/qml/Desktop.qml')) { throw 'Desktop QML missing' }
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'install.ps1'), [ref]$null, [ref]$null)
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'run.ps1'), [ref]$null, [ref]$null)
       - name: Build single-file Windows executable
         shell: pwsh
         run: .\scripts\build_windows.ps1
