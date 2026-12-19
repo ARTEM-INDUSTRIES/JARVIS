@@ -60,6 +60,7 @@ try {
         $Shortcut.Description = 'Start Jarvis voice assistant'
         $Shortcut.Save()
     }
+    if (Test-Path $OldDir) { Remove-Item $OldDir -Recurse -Force }
     Write-Host "Jarvis installed in $InstallDir" -ForegroundColor Green
     Write-Host 'Use the Jarvis shortcut on your desktop or in the Start menu.'
 }
