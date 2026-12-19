@@ -24,9 +24,27 @@ mkdir -p "$VOICE_DIR"
 BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium"
 curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx"
 curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx.json" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx.json"
-say "Checking PortAudio"
+say "Checking native PortAudio library"
 if ! python -c "import sounddevice" 2>/dev/null; then
-  echo "sounddevice is unavailable. Install the system PortAudio library for your distribution."
+  case "$(uname -s)" in
+    Linux)
+      if command -v pacman >/dev/null 2>&1; then
+        sudo pacman -S --needed portaudio
+      elif command -v apt-get >/dev/null 2>&1; then
+        sudo apt-get update
+        sudo apt-get install -y libportaudio2
+      elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf install -y portaudio
+      else
+        echo "Install the PortAudio system library using your distribution's package manager." >&2
+        exit 1
+      fi
+      ;;
+    Darwin)
+      if command -v brew >/dev/null 2>&1; then brew install portaudio; else echo "Install Homebrew and run: brew install portaudio" >&2; exit 1; fi
+      ;;
+  esac
+  python -c "import sounddevice" || { echo "PortAudio is still unavailable." >&2; exit 1; }
 fi
 say "Checking Ollama"
 MODEL=$(python -c "import yaml; print(yaml.safe_load(open('config.yaml', encoding='utf-8'))['llm']['model'])")
