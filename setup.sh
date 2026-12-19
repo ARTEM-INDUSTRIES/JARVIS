@@ -1,63 +1,42 @@
 #!/usr/bin/env bash
-# One-time setup: virtualenv, Python packages, wake-word models, Silero TTS model, Ollama model.
+# Install Jarvis runtime dependencies and the configured Piper voice.
 set -euo pipefail
-cd "$(dirname "$0")"
-
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
-
-say "Creating virtual environment in .venv"
-python3 -m venv .venv
-# shellcheck disable=SC1091
+PYTHON="${PYTHON:-python3}"
+command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required." >&2; exit 2; }
+say "Creating/updating Python virtual environment"
+"$PYTHON" -m venv .venv
 . .venv/bin/activate
-pip install --upgrade pip -q
-
-say "Installing Python packages (this takes a few minutes the first time)"
-pip install -r requirements.txt
-
+python -m pip install --upgrade pip
+say "Installing Jarvis dependencies (including Piper TTS)"
+python -m pip install -r requirements.txt
 say "Installing openWakeWord"
-# openWakeWord 0.6 asks for tflite-runtime, which has no wheels for Python 3.12+.
-# We only use its ONNX backend, so install it without that dependency if needed.
-if ! pip install -q "openwakeword>=0.6" 2>/dev/null; then
-  pip install -q --no-deps "openwakeword>=0.6"
-  pip install -q tqdm scipy scikit-learn
+if ! python -m pip install "openwakeword>=0.6" 2>/dev/null; then
+  python -m pip install --no-deps "openwakeword>=0.6"
+  python -m pip install tqdm scipy scikit-learn
 fi
 python -c "import openwakeword.utils as u; u.download_models()"
-
-say "Downloading the configured Silero TTS model"
-python - <<'PY'
-import torch
-torch.hub.load(
-    repo_or_dir="snakers4/silero-models",
-    model="silero_tts",
-    language="ru",
-    speaker="v4_ru",
-    trust_repo=True,
-    force_reload=False,
-    verbose=False,
-)
-print("Silero TTS model is ready.")
-PY
-
-say "Checking audio"
+say "Downloading Russian Piper voice"
+VOICE_DIR="$ROOT/voices"
+mkdir -p "$VOICE_DIR"
+BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium"
+curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx"
+curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx.json" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx.json"
+say "Checking PortAudio"
 if ! python -c "import sounddevice" 2>/dev/null; then
-  echo "PortAudio is missing. Install it, e.g.:  sudo apt install libportaudio2"
+  echo "sounddevice is unavailable. Install the system PortAudio library for your distribution."
 fi
-
 say "Checking Ollama"
-MODEL=$(python -c "import yaml; print(yaml.safe_load(open('config.yaml'))['llm']['model'])")
-if command -v ollama >/dev/null; then
-  if ollama list 2>/dev/null | awk '{print $1}' | grep -qx "$MODEL"; then
-    echo "Model $MODEL is already installed."
-  else
-    echo "Pulling $MODEL…"
-    ollama pull "$MODEL" || echo "Could not pull $MODEL. Is the Ollama service running? (ollama serve)"
+MODEL=$(python -c "import yaml; print(yaml.safe_load(open('config.yaml', encoding='utf-8'))['llm']['model'])")
+if command -v ollama >/dev/null 2>&1; then
+  if ! ollama list 2>/dev/null | awk '{print $1}' | grep -qx "$MODEL"; then
+    echo "Pulling Ollama model $MODEL"
+    ollama pull "$MODEL" || echo "Ollama model download skipped; ensure Ollama is running and pull it later."
   fi
 else
-  echo "Ollama not found. Install it from https://ollama.com, then run:  ollama pull $MODEL"
+  echo "Ollama is not installed. Install it from https://ollama.com and pull: $MODEL"
 fi
-
-chmod +x run.sh
-if [[ "$(uname -s)" == "Linux" ]]; then
-  echo "Интеграция открытия .jvault отключена. Для удаления старой ассоциации запусти: bash uninstall_vault_integration.sh"
-fi
-say "Done! Start your buddy with:  ./run.sh   (or ./run.sh --demo to just see the eyes)"
+chmod +x "$ROOT/run.sh"
+say "Dependencies and Piper voice are ready."
