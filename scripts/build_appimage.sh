@@ -39,8 +39,6 @@ ARGS=(
   --collect-all faster_whisper
   --collect-all ctranslate2
   --collect-all av
-  --collect-all torch
-  --collect-all torchaudio
   --collect-all onnxruntime
   --collect-all sounddevice
   --collect-all numpy
@@ -51,6 +49,7 @@ ARGS=(
   --collect-all cryptography
   --collect-all argon2
   --collect-all keyring
+  --collect-all piper
   --hidden-import PySide6.QtQml
   --hidden-import PySide6.QtQuick
   --hidden-import PySide6.QtQuickControls2
