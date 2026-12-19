@@ -5,6 +5,8 @@ $InstallDir = if ($env:JARVIS_HOME) { $env:JARVIS_HOME } else { Join-Path $env:L
 $TempDir = Join-Path $env:TEMP ("JarvisInstall-" + [guid]::NewGuid().ToString('N'))
 $ZipPath = Join-Path $TempDir 'jarvis.zip'
 $SourceDir = Join-Path $TempDir 'source'
+$OldDir = "$InstallDir.previous"
+$HadOldInstall = $false
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 try {
     Write-Host 'Downloading Jarvis source archive...' -ForegroundColor Cyan
@@ -16,11 +18,9 @@ try {
     if (Test-Path (Join-Path $InstallDir 'config.yaml')) { Copy-Item (Join-Path $InstallDir 'config.yaml') (Join-Path $SourceDir 'config.yaml') -Force }
     if (Test-Path (Join-Path $InstallDir '.venv')) { Copy-Item (Join-Path $InstallDir '.venv') (Join-Path $SourceDir '.venv') -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallDir) | Out-Null
-    $OldDir = "$InstallDir.previous"
     if (Test-Path $OldDir) { Remove-Item $OldDir -Recurse -Force }
-    if (Test-Path $InstallDir) { Move-Item $InstallDir $OldDir }
+    if (Test-Path $InstallDir) { Move-Item $InstallDir $OldDir; $HadOldInstall = $true }
     Move-Item $SourceDir $InstallDir
-    if (Test-Path $OldDir) { Remove-Item $OldDir -Recurse -Force }
 
     $Py = Get-Command py -ErrorAction SilentlyContinue
     if ($Py) {
@@ -51,6 +51,7 @@ try {
     $RunScript = Join-Path $InstallDir 'run.ps1'
     $Desktop = [Environment]::GetFolderPath('Desktop')
     $StartMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+    New-Item -ItemType Directory -Force -Path $StartMenu | Out-Null
     foreach ($ShortcutPath in @((Join-Path $Desktop 'Jarvis.lnk'),(Join-Path $StartMenu 'Jarvis.lnk'))) {
         $Shortcut = $Shell.CreateShortcut($ShortcutPath)
         $Shortcut.TargetPath = (Get-Command powershell.exe).Source
@@ -61,5 +62,12 @@ try {
     }
     Write-Host "Jarvis installed in $InstallDir" -ForegroundColor Green
     Write-Host 'Use the Jarvis shortcut on your desktop or in the Start menu.'
+}
+catch {
+    if ($HadOldInstall -and (Test-Path $OldDir)) {
+        if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
+        Move-Item $OldDir $InstallDir
+    }
+    throw
 }
 finally { if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue } }
