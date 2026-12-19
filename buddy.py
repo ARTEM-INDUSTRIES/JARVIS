@@ -80,6 +80,16 @@ def prepare_frozen_runtime(config_path):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
 
+    tts = user_config.get("tts") or {}
+    voice = Path(str(tts.get("voice") or "voices/ru_RU-ruslan-medium.onnx"))
+    if (voice.suffix.lower() == ".onnx" and not voice.is_absolute()
+            and ".." not in voice.parts and voice.parts and voice.parts[0] == "voices"):
+        source = bundle_root / voice
+        target = config_path.parent / voice
+        if source.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
