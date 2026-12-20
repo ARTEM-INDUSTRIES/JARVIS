@@ -22,7 +22,7 @@ rm -rf "$OLD_DIR"
 HAD_OLD=0
 if [[ -d "$INSTALL_DIR" ]]; then mv "$INSTALL_DIR" "$OLD_DIR"; HAD_OLD=1; fi
 mv "$TMP/source" "$INSTALL_DIR"
-chmod +x "$INSTALL_DIR/run.sh" "$INSTALL_DIR/setup.sh"
+chmod +x "$INSTALL_DIR/run.sh" "$INSTALL_DIR/setup.sh" "$INSTALL_DIR/launch-desktop.sh"
 say "Installing dependencies and Piper voice"
 if ! "$INSTALL_DIR/setup.sh"; then
   echo "Installation failed; restoring the previous Jarvis installation." >&2
@@ -39,13 +39,24 @@ if [[ "$(uname -s)" == Linux ]]; then
 Type=Application
 Name=Jarvis
 Comment=Voice assistant
-Exec="$INSTALL_DIR/run.sh"
+Exec="$INSTALL_DIR/launch-desktop.sh"
 Path="$INSTALL_DIR"
 Terminal=false
-Categories=Utility;
+StartupNotify=true
+DBusActivatable=false
+Categories=Utility;AudioVideo;
 DESKTOP
   chmod 644 "$APP_DIR/jarvis.desktop"
-  if [[ -d "$HOME/Desktop" ]]; then cp "$APP_DIR/jarvis.desktop" "$HOME/Desktop/Jarvis.desktop"; chmod +x "$HOME/Desktop/Jarvis.desktop"; fi
+  if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$APP_DIR/jarvis.desktop"
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$APP_DIR"
+  fi
+  if [[ -d "$HOME/Desktop" ]]; then
+    cp "$APP_DIR/jarvis.desktop" "$HOME/Desktop/Jarvis.desktop"
+    chmod +x "$HOME/Desktop/Jarvis.desktop"
+  fi
 else
   APP="$HOME/Applications/Jarvis.app"
   mkdir -p "$APP/Contents/MacOS"
