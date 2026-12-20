@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ARTEM-INDUSTRIES/JARVIS/internal/config"
-	"github.com/ARTEM-INDUSTRIES/JARVIS/internal/ollama"
-	"github.com/ARTEM-INDUSTRIES/JARVIS/internal/todo"
+	"github.com/artem-industries/jarvis/internal/config"
+	"github.com/artem-industries/jarvis/internal/ollama"
+	"github.com/artem-industries/jarvis/internal/todo"
 )
 
 func main() {
