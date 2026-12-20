@@ -1,4 +1,4 @@
-module github.com/ARTEM-INDUSTRIES/JARVIS
+module github.com/artem-industries/jarvis
 
 go 1.23
 
