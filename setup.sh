@@ -56,5 +56,39 @@ if command -v ollama >/dev/null 2>&1; then
 else
   echo "Ollama is not installed. Install it from https://ollama.com and pull: $MODEL"
 fi
+say "Checking Jarvis voice and audio output"
+python - <<'PY'
+from pathlib import Path
+import sys
+import yaml
+
+cfg = yaml.safe_load(Path("config.yaml").read_text(encoding="utf-8")) or {}
+voice = Path(str((cfg.get("tts") or {}).get("voice", "voices/ru_RU-ruslan-medium.onnx"))).expanduser()
+if not voice.is_absolute():
+    voice = Path.cwd() / voice
+if not voice.is_file():
+    print(f"WARNING: configured Piper voice is missing: {voice}", file=sys.stderr)
+else:
+    try:
+        from piper import PiperVoice
+        PiperVoice.load(str(voice))
+        print(f"Piper voice OK: {voice.name}")
+    except Exception as exc:
+        print(f"WARNING: Piper voice could not be loaded: {exc}", file=sys.stderr)
+
+try:
+    import sounddevice as sd
+    devices = sd.query_devices()
+    outputs = [(i, d) for i, d in enumerate(devices) if d.get("max_output_channels", 0) > 0]
+    if not outputs:
+        print("WARNING: PortAudio sees no audio output devices. Jarvis may start silently.", file=sys.stderr)
+    else:
+        default_out = sd.default.device[1]
+        print(f"Audio output devices: {len(outputs)}; default output: {default_out}")
+        if default_out is None or int(default_out) < 0:
+            print("WARNING: no default audio output is configured. Select one in Jarvis settings.", file=sys.stderr)
+except Exception as exc:
+    print(f"WARNING: audio device check failed: {exc}", file=sys.stderr)
+PY
 chmod +x "$ROOT/run.sh"
 say "Dependencies and Piper voice are ready."
