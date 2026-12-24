@@ -5,5 +5,8 @@ triggers:
   - какая погода сегодня
   - какая сейчас погода
   - расскажи погоду
+  - what's the weather today
+  - what's the weather like
+  - tell me the weather
 steps:
   - weather
