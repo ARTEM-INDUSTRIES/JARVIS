@@ -1,74 +1,191 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Repo = 'https://github.com/ARTEM-INDUSTRIES/JARVIS'
-$InstallDir = if ($env:JARVIS_HOME) { $env:JARVIS_HOME } else { Join-Path $env:LOCALAPPDATA 'Jarvis' }
+$InstallDir = if ($env:JARVIS_HOME) { [IO.Path]::GetFullPath($env:JARVIS_HOME) } else { Join-Path $env:LOCALAPPDATA 'Jarvis' }
+$ParentDir = Split-Path -Parent $InstallDir
 $TempDir = Join-Path $env:TEMP ("JarvisInstall-" + [guid]::NewGuid().ToString('N'))
 $ZipPath = Join-Path $TempDir 'jarvis.zip'
 $SourceDir = Join-Path $TempDir 'source'
 $OldDir = "$InstallDir.previous"
 $HadOldInstall = $false
-New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
-try {
-    Write-Host 'Downloading Jarvis source archive...' -ForegroundColor Cyan
-    Invoke-WebRequest -Uri "$Repo/archive/refs/heads/main.zip" -OutFile $ZipPath
-    Expand-Archive -LiteralPath $ZipPath -DestinationPath $TempDir -Force
-    $Extracted = Get-ChildItem -LiteralPath $TempDir -Directory | Where-Object { $_.Name -like 'JARVIS-*' } | Select-Object -First 1
-    if (!$Extracted) { throw 'Could not find extracted Jarvis source.' }
-    Move-Item $Extracted.FullName $SourceDir
-    if (Test-Path (Join-Path $InstallDir 'config.yaml')) { Copy-Item (Join-Path $InstallDir 'config.yaml') (Join-Path $SourceDir 'config.yaml') -Force }
-    if (Test-Path (Join-Path $InstallDir '.venv')) { Copy-Item (Join-Path $InstallDir '.venv') (Join-Path $SourceDir '.venv') -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $InstallDir) | Out-Null
-    if (Test-Path $OldDir) { Remove-Item $OldDir -Recurse -Force }
-    if (Test-Path $InstallDir) { Move-Item $InstallDir $OldDir; $HadOldInstall = $true }
-    Move-Item $SourceDir $InstallDir
+$NewInstallPlaced = $false
+$PythonCommand = $null
+$PythonPrefixArgs = @()
 
-    $Py = Get-Command py -ErrorAction SilentlyContinue
-    if ($Py) {
-        & py -3.11 -m venv (Join-Path $InstallDir '.venv')
-        if ($LASTEXITCODE -ne 0) { & py -3 -m venv (Join-Path $InstallDir '.venv') }
-    } else { & python -m venv (Join-Path $InstallDir '.venv') }
-    $VenvPython = Join-Path $InstallDir '.venv\Scripts\python.exe'
-    if (!(Test-Path $VenvPython)) { throw 'Python 3 is required. Install Python 3.11 and retry.' }
-    Write-Host 'Installing dependencies, Piper and wake-word model...' -ForegroundColor Cyan
+function Write-Step([string]$Message) {
+    Write-Host ([Environment]::NewLine + '==> ' + $Message) -ForegroundColor Cyan
+}
+
+function Invoke-Download([string]$Uri, [string]$Destination) {
+    $LastError = $null
+    for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
+        try {
+            Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing
+            if (!(Test-Path -LiteralPath $Destination -PathType Leaf)) {
+                throw "Download did not create $Destination"
+            }
+            return
+        }
+        catch {
+            $LastError = $_
+            Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+            if ($Attempt -lt 3) { Start-Sleep -Seconds (2 * $Attempt) }
+        }
+    }
+    throw "Download failed after 3 attempts: $Uri. $LastError"
+}
+
+try {
+    New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+
+    Write-Step 'Checking Python 3.11 (64-bit)'
+    $PyLauncher = Get-Command py -ErrorAction SilentlyContinue
+    if ($PyLauncher) {
+        & $PyLauncher.Source -3.11 -c "import struct,sys; assert sys.version_info[:2] == (3,11), sys.version; assert struct.calcsize('P') == 8, '64-bit Python is required'"
+        if ($LASTEXITCODE -eq 0) {
+            $PythonCommand = $PyLauncher.Source
+            $PythonPrefixArgs = @('-3.11')
+        }
+    }
+
+    if (!$PythonCommand) {
+        $PythonExe = Get-Command python -ErrorAction SilentlyContinue
+        if ($PythonExe) {
+            & $PythonExe.Source -c "import struct,sys; assert sys.version_info[:2] == (3,11), sys.version; assert struct.calcsize('P') == 8, '64-bit Python is required'"
+            if ($LASTEXITCODE -eq 0) { $PythonCommand = $PythonExe.Source }
+        }
+    }
+
+    if (!$PythonCommand) {
+        $Winget = Get-Command winget -ErrorAction SilentlyContinue
+        if ($Winget) {
+            Write-Host 'Python 3.11 was not found. Installing it with Windows Package Manager...' -ForegroundColor Yellow
+            & $Winget.Source install --id Python.Python.3.11 --exact --scope user --silent --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -eq 0) {
+                $Candidates = @(
+                    (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'),
+                    (Join-Path $env:ProgramFiles 'Python311\python.exe')
+                )
+                foreach ($Candidate in $Candidates) {
+                    if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+                        & $Candidate -c "import struct,sys; assert sys.version_info[:2] == (3,11); assert struct.calcsize('P') == 8"
+                        if ($LASTEXITCODE -eq 0) { $PythonCommand = $Candidate; break }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!$PythonCommand) {
+        throw 'Python 3.11 (64-bit) is required. Install it from https://www.python.org/downloads/ and rerun this installer.'
+    }
+
+    Write-Step 'Downloading JARVIS source archive'
+    Invoke-Download "$Repo/archive/refs/heads/main.zip" $ZipPath
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $TempDir -Force
+    $Extracted = Get-ChildItem -LiteralPath $TempDir -Directory |
+        Where-Object { $_.Name -like 'JARVIS-*' } |
+        Select-Object -First 1
+    if (!$Extracted) { throw 'Could not find extracted JARVIS source.' }
+    Move-Item -LiteralPath $Extracted.FullName -Destination $SourceDir
+
+    # Preserve configuration only. Windows venvs contain absolute paths and
+    # must be recreated after the install directory has been moved.
+    if (Test-Path -LiteralPath (Join-Path $InstallDir 'config.yaml')) {
+        Copy-Item -LiteralPath (Join-Path $InstallDir 'config.yaml') -Destination (Join-Path $SourceDir 'config.yaml') -Force
+    }
+
+    New-Item -ItemType Directory -Force -Path $ParentDir | Out-Null
+    if (Test-Path -LiteralPath $OldDir) { Remove-Item -LiteralPath $OldDir -Recurse -Force }
+    if (Test-Path -LiteralPath $InstallDir) {
+        Move-Item -LiteralPath $InstallDir -Destination $OldDir
+        $HadOldInstall = $true
+    }
+    Move-Item -LiteralPath $SourceDir -Destination $InstallDir
+    $NewInstallPlaced = $true
+
+    Write-Step 'Creating a clean Python environment'
+    $VenvPath = Join-Path $InstallDir '.venv'
+    & $PythonCommand @PythonPrefixArgs -m venv $VenvPath
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python virtual environment.' }
+    $VenvPython = Join-Path $VenvPath 'Scripts\python.exe'
+    if (!(Test-Path -LiteralPath $VenvPython -PathType Leaf)) { throw 'Python virtual environment was not created correctly.' }
+
+    Write-Step 'Installing JARVIS Python dependencies'
     & $VenvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw 'pip upgrade failed.' }
     & $VenvPython -m pip install -r (Join-Path $InstallDir 'requirements.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check the pip output above.' }
+
+    Write-Step 'Installing wake-word detection'
     & $VenvPython -m pip install 'openwakeword>=0.6'
     if ($LASTEXITCODE -ne 0) {
+        # The optional TensorFlow Lite runtime is not published for every
+        # Windows/Python combination; JARVIS uses openWakeWord's ONNX backend.
         & $VenvPython -m pip install --no-deps 'openwakeword>=0.6'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not install openwakeword.' }
         & $VenvPython -m pip install tqdm scipy scikit-learn
+        if ($LASTEXITCODE -ne 0) { throw 'Could not install openwakeword dependencies.' }
     }
     & $VenvPython -c "import openwakeword.utils as u; u.download_models()"
     if ($LASTEXITCODE -ne 0) { throw 'Wake-word model download failed.' }
+
+    Write-Step 'Downloading Russian Piper voice'
     $VoiceDir = Join-Path $InstallDir 'voices'
     New-Item -ItemType Directory -Force -Path $VoiceDir | Out-Null
     $VoiceBase = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium'
-    Invoke-WebRequest "$VoiceBase/ru_RU-ruslan-medium.onnx" -OutFile (Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx')
-    Invoke-WebRequest "$VoiceBase/ru_RU-ruslan-medium.onnx.json" -OutFile (Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx.json')
+    $VoiceModel = Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx'
+    $VoiceConfig = Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx.json'
+    Invoke-Download "$VoiceBase/ru_RU-ruslan-medium.onnx" $VoiceModel
+    Invoke-Download "$VoiceBase/ru_RU-ruslan-medium.onnx.json" $VoiceConfig
+    if ((Get-Item -LiteralPath $VoiceModel).Length -lt 1MB) { throw 'The downloaded Piper voice model is unexpectedly small.' }
 
+    Write-Step 'Validating Python runtime and Piper voice'
+    & $VenvPython -c "import PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; PiperVoice.load(r'$VoiceModel'); print('JARVIS runtime and Piper voice: OK')"
+    if ($LASTEXITCODE -ne 0) { throw 'JARVIS runtime validation failed.' }
+
+    Write-Step 'Creating Start menu and desktop shortcuts'
     $Shell = New-Object -ComObject WScript.Shell
     $RunScript = Join-Path $InstallDir 'run.ps1'
+    if (!(Test-Path -LiteralPath $RunScript -PathType Leaf)) { throw 'run.ps1 is missing from the downloaded source.' }
+    $PowerShellExe = (Get-Command powershell.exe -ErrorAction Stop).Source
     $Desktop = [Environment]::GetFolderPath('Desktop')
     $StartMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
     New-Item -ItemType Directory -Force -Path $StartMenu | Out-Null
-    foreach ($ShortcutPath in @((Join-Path $Desktop 'Jarvis.lnk'),(Join-Path $StartMenu 'Jarvis.lnk'))) {
+
+    foreach ($ShortcutPath in @((Join-Path $Desktop 'Jarvis.lnk'), (Join-Path $StartMenu 'Jarvis.lnk'))) {
         $Shortcut = $Shell.CreateShortcut($ShortcutPath)
-        $Shortcut.TargetPath = (Get-Command powershell.exe).Source
+        $Shortcut.TargetPath = $PowerShellExe
         $Shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $RunScript + '"'
         $Shortcut.WorkingDirectory = $InstallDir
-        $Shortcut.Description = 'Start Jarvis voice assistant'
+        $Shortcut.Description = 'Start JARVIS voice assistant'
         $Shortcut.Save()
     }
-    if (Test-Path $OldDir) { Remove-Item $OldDir -Recurse -Force }
-    Write-Host "Jarvis installed in $InstallDir" -ForegroundColor Green
-    Write-Host 'Use the Jarvis shortcut on your desktop or in the Start menu.'
+
+    if (Test-Path -LiteralPath $OldDir) { Remove-Item -LiteralPath $OldDir -Recurse -Force }
+    Write-Host ''
+    Write-Host "JARVIS installed successfully in: $InstallDir" -ForegroundColor Green
+    Write-Host 'Launch JARVIS from the Start menu or the desktop shortcut.'
+    if (!(Get-Command ollama -ErrorAction SilentlyContinue)) {
+        Write-Host 'Ollama is not installed. Install it from https://ollama.com, then run: ollama pull qwen3:8b' -ForegroundColor Yellow
+    } else {
+        Write-Host 'If the configured model is not installed yet, run: ollama pull qwen3:8b' -ForegroundColor Yellow
+    }
 }
 catch {
-    if ($HadOldInstall -and (Test-Path $OldDir)) {
-        if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
-        Move-Item $OldDir $InstallDir
+    Write-Host ''
+    Write-Host "JARVIS installation failed: $($_.Exception.Message)" -ForegroundColor Red
+    if ($NewInstallPlaced -and (Test-Path -LiteralPath $InstallDir)) {
+        Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($HadOldInstall -and (Test-Path -LiteralPath $OldDir)) {
+        Move-Item -LiteralPath $OldDir -Destination $InstallDir
+        Write-Host 'The previous JARVIS installation has been restored.' -ForegroundColor Yellow
     }
     throw
 }
-finally { if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue } }
+finally {
+    if (Test-Path -LiteralPath $TempDir) {
+        Remove-Item -LiteralPath $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
