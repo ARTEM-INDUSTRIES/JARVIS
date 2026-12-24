@@ -8,6 +8,8 @@ import json
 import logging
 import queue
 import re
+import shutil
+import subprocess
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -189,8 +191,10 @@ class Brain(threading.Thread):
         self.open_audio()
 
         name = Path(str(c["wake"]["words"][0])).stem.split("_v0")[0].replace("_", " ")
-        self.show("happy", f"Hi! Say “{name}” or double-click me.", 6)
-        time.sleep(2)
+        greeting = f"Привет! Я Джарвис. Скажи «{name}» или дважды щёлкни по мне."
+        self.show("happy", greeting, 6)
+        self.speak_text(greeting)
+        time.sleep(1)
         self.show("neutral")
 
     def warm_up_ollama(self):
@@ -683,8 +687,9 @@ class Brain(threading.Thread):
                         out.write(chunk.reshape(-1, 1))
                         self.set_amp(min(1.0, rms(chunk) / 6000))
                     self.set_amp(0.0)
-        except Exception:
+        except Exception as exc:
             log.exception("Playback failed")
+            self.show("confused", f"Не удалось воспроизвести голос: {str(exc)[:100]}", 8)
         finally:
             self.set_amp(0.0)
             self.drain()
