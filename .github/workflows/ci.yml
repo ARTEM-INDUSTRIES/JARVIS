@@ -109,6 +109,12 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: ci-requirements.txt
+      - name: Install Linux libraries for Qt analysis
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libxkbcommon0 libasound2 libdbus-1-3 \
+            libpulse0 libportaudio2
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
@@ -125,10 +131,11 @@ jobs:
             exit 1
           fi
 
-          # CI intentionally skips optional runtime/model packages.
-          # Keep missing-import diagnostics disabled while failing on other Pylint errors.
+          # Load only the trusted Qt extension modules used by this project.
+          # Pylint otherwise cannot resolve classes exported by PySide6 binaries.
           python -m pylint \
             --errors-only \
             --disable=import-error \
+            --extension-pkg-allow-list=PySide6.QtCore,PySide6.QtGui,PySide6.QtQml,PySide6.QtQuick,PySide6.QtWidgets \
             --score=n \
             "${python_files[@]}"
