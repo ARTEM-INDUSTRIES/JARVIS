@@ -130,18 +130,22 @@ try {
     & $VenvPython -c "import openwakeword.utils as u; u.download_models()"
     if ($LASTEXITCODE -ne 0) { throw 'Wake-word model download failed.' }
 
-    Write-Step 'Downloading Russian Piper voice'
+    Write-Step 'Downloading Russian and English Piper voices'
     $VoiceDir = Join-Path $InstallDir 'voices'
     New-Item -ItemType Directory -Force -Path $VoiceDir | Out-Null
-    $VoiceBase = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium'
-    $VoiceModel = Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx'
-    $VoiceConfig = Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx.json'
-    Invoke-Download "$VoiceBase/ru_RU-ruslan-medium.onnx" $VoiceModel
-    Invoke-Download "$VoiceBase/ru_RU-ruslan-medium.onnx.json" $VoiceConfig
-    if ((Get-Item -LiteralPath $VoiceModel).Length -lt 1MB) { throw 'The downloaded Piper voice model is unexpectedly small.' }
+    $VoiceModels = @(
+        @{ Name = 'Russian Ruslan Medium'; Base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium'; File = 'ru_RU-ruslan-medium.onnx' },
+        @{ Name = 'English Lessac Medium'; Base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium'; File = 'en_US-lessac-medium.onnx' }
+    )
+    foreach ($Voice in $VoiceModels) {
+        $ModelPath = Join-Path $VoiceDir $Voice.File
+        Invoke-Download "$($Voice.Base)/$($Voice.File)" $ModelPath
+        Invoke-Download "$($Voice.Base)/$($Voice.File).json" "$ModelPath.json"
+        if ((Get-Item -LiteralPath $ModelPath).Length -lt 1MB) { throw "The $($Voice.Name) Piper model is unexpectedly small." }
+    }
 
-    Write-Step 'Validating Python runtime and Piper voice'
-    & $VenvPython -c "import sys, PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; PiperVoice.load(sys.argv[1]); print('JARVIS runtime and Piper voice: OK')" $VoiceModel
+    Write-Step 'Validating Python runtime and both Piper voices'
+    & $VenvPython -c "import sys, PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; [PiperVoice.load(p) for p in sys.argv[1:]]; print('JARVIS runtime and both Piper voices: OK')" (Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx') (Join-Path $VoiceDir 'en_US-lessac-medium.onnx')
     if ($LASTEXITCODE -ne 0) { throw 'JARVIS runtime validation failed.' }
 
     Write-Step 'Creating Start menu and desktop shortcuts'
