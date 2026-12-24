@@ -126,7 +126,7 @@ The installer downloads the Russian Piper voice model automatically. The exact r
 
 ### Running from source
 
-- Python **3.11 or newer** is required by the Linux source installer. CI release builds are currently validated with Python **3.11**.
+- Python **3.11 or newer** is required by the Linux source installer. The Windows `install.ps1` installer currently requires **64-bit Python 3.11**. CI release builds are currently validated with Python **3.11**.
 - Git.
 - The Python dependencies listed in `desktop-build-requirements.txt` for desktop development/building.
 - A supported Qt/PySide6 environment.
