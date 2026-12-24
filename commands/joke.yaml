@@ -5,6 +5,9 @@ triggers:
   - расскажи шутку
   - пошути
   - расскажи анекдот
+  - tell me a joke
+  - tell a joke
+  - make me laugh
 
 response:
   - "Что треугольник сказал кругу? Катись отсюда!"
