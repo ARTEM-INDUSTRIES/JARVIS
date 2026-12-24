@@ -12,7 +12,7 @@ curl -fL --retry 3 "$REPO/archive/refs/heads/main.tar.gz" -o "$TMP/jarvis.tar.gz
 mkdir "$TMP/source"
 tar -xzf "$TMP/jarvis.tar.gz" --strip-components=1 -C "$TMP/source"
 if [[ -d "$INSTALL_DIR" ]]; then
-  say "Preserving existing configuration and environment"
+  say "Preserving existing configuration (Python environments are recreated at the new path)"
   [[ ! -f "$INSTALL_DIR/config.yaml" ]] || cp -p "$INSTALL_DIR/config.yaml" "$TMP/source/config.yaml"
   [[ ! -d "$INSTALL_DIR/.venv" ]] || cp -a "$INSTALL_DIR/.venv" "$TMP/source/.venv"
 fi
