@@ -33,7 +33,7 @@ The project currently targets **Linux x86_64**, **Windows x64**, and **Android A
 - **Web search** — search the web and open public pages through the assistant's tools.
 - **File operations** — list, search, read, write, and edit files in the permitted workspace/project locations.
 - **Computer tools** — run supported commands and interact with services or package managers on supported desktop platforms, subject to platform capabilities and permissions.
-- **System-tray controls** — control the desktop assistant and mute/disable microphone listening from its interface or tray integration where supported.
+- **Desktop controls** — manage the assistant and microphone listening from the application interface.
 - **Configurable models and voice** — adjust the language model, speech-recognition model, Piper voice, and assistant personality.
 - **Morning Show** — a YAML-triggered spoken briefing with OpenWeatherMap weather, clothing advice, and headlines from configured RSS/Atom feeds.
 - **To-Do List** — a persistent task list with voice commands, a desktop window, and a mobile modal synchronized through the authenticated Jarvis Core API.
@@ -53,23 +53,32 @@ The Android build does not provide arbitrary shell access, desktop service contr
 
 ## Download and install
 
-Install Jarvis with one command. The installer detects the operating system, downloads the matching source archive (ZIP on Windows, TAR.GZ on Linux/macOS), installs dependencies and the Russian Piper voice, and creates a desktop/Start-menu launcher.
+Install JARVIS from the repository's current `main` branch with the command for your platform. The scripts download the source, install Python dependencies and the Russian Piper voice, and create a platform launcher. They do **not** install Ollama or download the language model.
 
-**Linux / macOS**
+**Linux (Fedora, Ubuntu, Arch and other distributions) / macOS**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.sh | bash
 ```
 
-**Windows PowerShell**
+On Linux, the installer supports automatic PortAudio installation through `pacman`, `apt-get`, or `dnf`; it may ask for `sudo`. On other distributions, install PortAudio with your package manager if it is missing. Python 3.11 or newer, `curl`, and `awk` are required. The script creates or updates `.venv`, installs Python dependencies, and downloads the wake-word and Piper voice models.
+
+**Windows 10/11 — PowerShell**
 ```powershell
 irm https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1 | iex
 ```
+
+The Windows installer requires **64-bit Python 3.11**. It first looks for an existing Python installation and can attempt a per-user installation through `winget`; otherwise, install Python 3.11 (64-bit) from [python.org](https://www.python.org/downloads/) and rerun the command. It creates a fresh virtual environment, installs dependencies, and downloads the voice and wake-word models. The Windows source installer is still being validated on different Windows configurations; if it fails, open an issue and include the full PowerShell error output.
 
 Default installation locations:
 - Linux/macOS: `~/Jarvis`
 - Windows: `%LOCALAPPDATA%\\Jarvis`
 
-The installer keeps the existing `config.yaml` when updating. It recreates the Python virtual environment after moving the installation so embedded absolute paths cannot point to the old location. JARVIS workspace data and vault keys remain outside the installation directory and are not removed. You can also launch manually with `run.sh` or `run.ps1`.
+Both installers preserve an existing `config.yaml`. The Windows installer creates a clean virtual environment because Windows virtual environments contain absolute paths. On Linux, the existing environment is reused when it is still valid at the installation path and recreated if it has been relocated. JARVIS workspace data and vault keys remain outside the installation directory and are not removed. You can also launch manually with `run.sh` or `run.ps1`.
+
+After installation, install [Ollama](https://ollama.com) separately and download the recommended model:
+```bash
+ollama pull qwen3:8b
+```
 
 Only download installation scripts from this repository. Because releases are experimental, review release notes before upgrading.
 
@@ -117,7 +126,7 @@ The installer downloads the Russian Piper voice model automatically. The exact r
 
 ### Running from source
 
-- Python **3.11 or newer** is required by the Linux source installer. CI release builds are currently validated with Python **3.11**.
+- Python **3.11 or newer** is required by the Linux source installer. The Windows `install.ps1` installer currently requires **64-bit Python 3.11**. CI release builds are currently validated with Python **3.11**.
 - Git.
 - The Python dependencies listed in `desktop-build-requirements.txt` for desktop development/building.
 - A supported Qt/PySide6 environment.
