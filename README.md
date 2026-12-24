@@ -69,7 +69,7 @@ Default installation locations:
 - Linux/macOS: `~/Jarvis`
 - Windows: `%LOCALAPPDATA%\\Jarvis`
 
-The installer keeps the existing `config.yaml` and Python virtual environment when updating. JARVIS workspace data and vault keys remain outside the installation directory and are not removed. You can also launch manually with `run.sh` or `run.ps1`.
+The installer keeps the existing `config.yaml` when updating. It recreates the Python virtual environment after moving the installation so embedded absolute paths cannot point to the old location. JARVIS workspace data and vault keys remain outside the installation directory and are not removed. You can also launch manually with `run.sh` or `run.ps1`.
 
 Only download installation scripts from this repository. Because releases are experimental, review release notes before upgrading.
 
@@ -117,7 +117,7 @@ The installer downloads the Russian Piper voice model automatically. The exact r
 
 ### Running from source
 
-- Python **3.11** is used by the CI release builds.
+- Python **3.11 or 3.12** is supported by the Linux source installer; CI release builds use Python **3.11**.
 - Git.
 - The Python dependencies listed in `desktop-build-requirements.txt` for desktop development/building.
 - A supported Qt/PySide6 environment.
@@ -210,7 +210,7 @@ The Android companion can open the same list from its **Задачи** button or
 
 ### Text-to-speech
 
-Desktop voice output uses **Piper TTS** with the Russian `v4_ru` model and the masculine `aidar` speaker by default. The model runs locally on the CPU. On first setup or first launch, JARVIS downloads the model from the Piper model repository into the local Torch Hub cache; subsequent speech synthesis uses that cached model. An Internet connection is therefore required for the initial model download, but not for later TTS inference.
+Desktop voice output uses **Piper TTS** with the configured Russian voice (`ru_RU-ruslan-medium` by default). The installer downloads the ONNX voice and its JSON configuration into `voices/`; synthesis runs locally on the CPU. An Internet connection is required during installation for the voice download, but not for subsequent speech synthesis.
 
 ### Required language model
 
@@ -220,7 +220,7 @@ The recommended model is **Qwen3 8B**. Install it through Ollama:
 ollama pull qwen3:8b
 ```
 
-JARVIS starts Ollama automatically in the background when the application launches; you do not need to start Ollama yourself. If you use another model, select it in the JARVIS application interface in the language-model settings. JARVIS will synchronize the selected model with `config.yaml` automatically; do not edit the configuration file manually for this.
+If Ollama is installed and is not already responding, JARVIS attempts to start `ollama serve` in the background. Install Ollama separately and download the selected model with `ollama pull qwen3:8b` before first use. If you use another model, select it in the JARVIS application interface in the language-model settings. JARVIS will synchronize the selected model with `config.yaml` automatically; do not edit the configuration file manually for this.
 
 Any alternative model **must support tool/function calling through Ollama**. JARVIS needs this capability to invoke its tools, including tools for interacting with the filesystem. A model that only generates ordinary text is not sufficient for full JARVIS functionality.
 - **Text-to-speech:** voice model and speaking speed.
