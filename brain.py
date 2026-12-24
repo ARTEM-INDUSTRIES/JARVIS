@@ -194,49 +194,112 @@ class Brain(threading.Thread):
         self.show("neutral")
 
     def warm_up_ollama(self):
+        """Connect to Ollama, starting its user process when installed but inactive."""
         llm = self.cfg["llm"]
+        base_url = str(llm["url"]).rstrip("/")
+        tags_url = f"{base_url}/api/tags"
         try:
-            r = requests.post(f"{llm['url']}/api/generate",
-                              json={"model": llm["model"], "keep_alive": llm["keep_alive"]},
-                              timeout=180)
-            if r.status_code == 404:
-                self.show("confused", f"Model not found. Run: ollama pull {llm['model']}", 15)
-                time.sleep(4)
-            elif r.ok:
-                log.info("Ollama model %s loaded", llm["model"])
+            requests.get(tags_url, timeout=2)
         except requests.RequestException:
-            self.show("confused", f"Can't reach Ollama at {llm['url']}", 15)
-            time.sleep(4)
+            executable = shutil.which("ollama")
+            if executable:
+                try:
+                    subprocess.Popen([executable, "serve"], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+                    log.info("Started Ollama user process")
+                except OSError:
+                    log.exception("Could not start Ollama")
+            else:
+                log.warning("Ollama executable not found on PATH")
+            # Give a local service time to bind its port; never block startup for minutes.
+            for _ in range(20):
+                try:
+                    requests.get(tags_url, timeout=1)
+                    break
+                except requests.RequestException:
+                    time.sleep(0.5)
+        try:
+            r = requests.post(f"{base_url}/api/generate",
+                              json={"model": llm["model"], "prompt": "", "stream": False,
+                                    "keep_alive": llm.get("keep_alive", "30m")},
+                              timeout=(3, 45))
+            if r.status_code == 404:
+                log.error("Ollama model %s is missing; run: ollama pull %s", llm["model"], llm["model"])
+                self.show("confused", f"Модель {llm['model']} не найдена. Выполни: ollama pull {llm['model']}", 15)
+            elif r.ok:
+                log.info("Ollama model %s is ready", llm["model"])
+            else:
+                log.error("Ollama warm-up failed: HTTP %s %s", r.status_code, r.text[:300])
+                self.show("confused", f"Ошибка Ollama: HTTP {r.status_code}", 10)
+        except requests.RequestException as exc:
+            log.warning("Ollama is unavailable at %s: %s", base_url, exc)
+            self.show("confused", f"Ollama недоступна: {base_url}", 12)
 
     def open_audio(self):
-        a = self.cfg["audio"]
-        # microphone: prefer 16 kHz, otherwise use the device rate and resample
+        a = self.cfg.get("audio", {})
+        input_device = a.get("input_device")
+        output_device = a.get("output_device")
         try:
-            sd.check_input_settings(device=a["input_device"], samplerate=RATE, channels=1, dtype="int16")
+            devices = sd.query_devices()
+            inputs = [(i, d) for i, d in enumerate(devices) if d.get("max_input_channels", 0) > 0]
+            outputs = [(i, d) for i, d in enumerate(devices) if d.get("max_output_channels", 0) > 0]
+            log.info("PortAudio devices: %d total; input=%s; output=%s",
+                     len(devices), [f"{i}:{d['name']}" for i, d in inputs],
+                     [f"{i}:{d['name']}" for i, d in outputs])
+            if not inputs:
+                raise RuntimeError("PortAudio не обнаружил микрофон. Проверь PipeWire/PulseAudio и разрешения.")
+            if not outputs:
+                raise RuntimeError("PortAudio не обнаружил устройство вывода звука.")
+            sd.check_input_settings(device=input_device, samplerate=RATE, channels=1, dtype="int16")
             self.mic_rate = RATE
-        except Exception:
-            self.mic_rate = int(sd.query_devices(a["input_device"], "input")["default_samplerate"])
-        log.info("Microphone at %d Hz", self.mic_rate)
+        except sd.PortAudioError as exc:
+            try:
+                info = sd.query_devices(input_device, "input")
+                self.mic_rate = int(info["default_samplerate"])
+                sd.check_input_settings(device=input_device, samplerate=self.mic_rate, channels=1, dtype="int16")
+            except Exception as fallback_exc:
+                raise RuntimeError(f"Не удалось открыть микрофон: {fallback_exc}") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Ошибка настройки микрофона: {exc}") from exc
+        log.info("Selected microphone %s at %d Hz", input_device if input_device is not None else "default", self.mic_rate)
 
+        self._audio_status_logged = False
         def on_audio(indata, frames, t, status):
+            if status and not self._audio_status_logged:
+                log.warning("Microphone stream status: %s", status)
+                self._audio_status_logged = True
+            if not len(indata):
+                return
             x = indata[:, 0].copy()
             if self.mic_rate != RATE:
                 x = np.interp(np.linspace(0, len(x) - 1, BLOCK), np.arange(len(x)), x).astype(np.int16)
-            # Ignore speaker output to prevent Jarvis from transcribing its own voice.
             if not self.tts_active.is_set():
-                self.mic_q.put(x)
+                try:
+                    self.mic_q.put_nowait(x)
+                except queue.Full:
+                    log.warning("Microphone queue is full; dropping audio block")
 
-        self.mic = sd.InputStream(device=a["input_device"], samplerate=self.mic_rate, channels=1,
-                                  dtype="int16", blocksize=int(self.mic_rate * BLOCK_SEC),
-                                  callback=on_audio)
-        self.mic.start()
-
-        # speaker: prefer the voice's own rate
         try:
-            sd.check_output_settings(device=a["output_device"], samplerate=self.tts_rate, channels=1, dtype="int16")
+            self.mic = sd.InputStream(device=input_device, samplerate=self.mic_rate, channels=1,
+                                      dtype="int16", blocksize=int(self.mic_rate * BLOCK_SEC),
+                                      callback=on_audio)
+            self.mic.start()
+        except Exception as exc:
+            raise RuntimeError(f"Не удалось запустить микрофон: {exc}") from exc
+
+        try:
+            sd.check_output_settings(device=output_device, samplerate=self.tts_rate, channels=1, dtype="int16")
             self.out_rate = self.tts_rate
         except Exception:
-            self.out_rate = int(sd.query_devices(a["output_device"], "output")["default_samplerate"])
+            try:
+                self.out_rate = int(sd.query_devices(output_device, "output")["default_samplerate"])
+                sd.check_output_settings(device=output_device, samplerate=self.out_rate, channels=1, dtype="int16")
+            except Exception as exc:
+                self.mic.stop()
+                self.mic.close()
+                raise RuntimeError(f"Не удалось настроить динамики: {exc}") from exc
+        log.info("Selected output %s at %d Hz", output_device if output_device is not None else "default", self.out_rate)
 
     # ---------------------------------------------------------- main loop
     def loop(self):
