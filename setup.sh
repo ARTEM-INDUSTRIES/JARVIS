@@ -21,7 +21,7 @@ if [[ "$(uname -s)" == Linux ]]; then
   if command -v pacman >/dev/null 2>&1; then
     if ! pacman -Q portaudio >/dev/null 2>&1; then sudo pacman -S --needed --noconfirm portaudio; fi
   elif command -v apt-get >/dev/null 2>&1; then
-    if ! dpkg-query -W -f='\${Status}' libportaudio2 2>/dev/null | grep -q 'install ok installed'; then
+    if ! dpkg-query -W -f='${Status}' libportaudio2 2>/dev/null | grep -q 'install ok installed'; then
       sudo apt-get update
       sudo apt-get install -y libportaudio2
     fi
