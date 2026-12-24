@@ -52,12 +52,15 @@ if ! python -m pip install "openwakeword>=0.6"; then
 fi
 python -c "import openwakeword.utils as u; u.download_models()"
 
-say "Downloading Russian Piper voice"
+say "Downloading Russian and English Piper voices"
 VOICE_DIR="$ROOT/voices"
 mkdir -p "$VOICE_DIR"
-BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium"
-curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx"
-curl -fL --retry 3 "$BASE/ru_RU-ruslan-medium.onnx.json" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx.json"
+RU_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium"
+EN_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium"
+curl -fL --retry 3 "$RU_BASE/ru_RU-ruslan-medium.onnx" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx"
+curl -fL --retry 3 "$RU_BASE/ru_RU-ruslan-medium.onnx.json" -o "$VOICE_DIR/ru_RU-ruslan-medium.onnx.json"
+curl -fL --retry 3 "$EN_BASE/en_US-lessac-medium.onnx" -o "$VOICE_DIR/en_US-lessac-medium.onnx"
+curl -fL --retry 3 "$EN_BASE/en_US-lessac-medium.onnx.json" -o "$VOICE_DIR/en_US-lessac-medium.onnx.json"
 
 say "Validating Python audio backend"
 python - <<'PY'
@@ -97,11 +100,15 @@ say "Validating Piper voice"
 python - <<'PY'
 from pathlib import Path
 from piper import PiperVoice
-voice = Path("voices/ru_RU-ruslan-medium.onnx")
-if not voice.is_file():
-    raise SystemExit(f"Missing Piper voice: {voice}")
-PiperVoice.load(str(voice))
-print(f"Piper voice OK: {voice}")
+voices = [
+    Path("voices/ru_RU-ruslan-medium.onnx"),
+    Path("voices/en_US-lessac-medium.onnx"),
+]
+for voice in voices:
+    if not voice.is_file():
+        raise SystemExit(f"Missing Piper voice: {voice}")
+    PiperVoice.load(str(voice))
+    print(f"Piper voice OK: {voice}")
 PY
 chmod +x "$ROOT/run.sh"
 say "Dependencies and voice are ready."

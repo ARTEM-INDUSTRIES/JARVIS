@@ -39,7 +39,11 @@ llm:
   think: false                # set false to switch off reasoning on "thinking" models (qwen3, deepseek-r1)
 
 tts:
-  voice: voices/ru_RU-ruslan-medium.onnx
+  # Both voices run locally; runtime selects by the language of each utterance.
+  voices:
+    ru: voices/ru_RU-ruslan-medium.onnx
+    en: voices/en_US-lessac-medium.onnx
+  default_language: ru
   speed: 0.7
 
 personality: |

@@ -171,15 +171,26 @@ class Brain(threading.Thread):
         self.stt = WhisperModel(c["stt"]["model"], device=c["stt"]["device"],
                                 compute_type=c["stt"]["compute_type"])
 
-        voice_path = self.path(c["tts"]["voice"])
-        log.info("Loading Piper voice %s", voice_path)
-        if not voice_path.exists():
-            raise FileNotFoundError(f"voice not found: {voice_path} (run install.sh)")
         from piper import PiperVoice
-        self.voice = PiperVoice.load(str(voice_path))
-        self.tts_rate = self.voice.config.sample_rate
+        tts_cfg = c["tts"]
+        voice_paths = tts_cfg.get("voices") or {"ru": tts_cfg.get("voice")}
+        self.voices = {}
+        for language, configured_path in voice_paths.items():
+            if not configured_path:
+                continue
+            voice_path = self.path(configured_path)
+            log.info("Loading Piper %s voice %s", language, voice_path)
+            if not voice_path.exists():
+                raise FileNotFoundError(f"Piper {language} voice not found: {voice_path} (run installer)")
+            self.voices[language] = PiperVoice.load(str(voice_path))
+        if not self.voices:
+            raise RuntimeError("No Piper voices are configured in config.yaml")
+        self.default_tts_language = str(tts_cfg.get("default_language", "ru")).lower()
+        if self.default_tts_language not in self.voices:
+            self.default_tts_language = next(iter(self.voices))
+        self.tts_rate = self.voices[self.default_tts_language].config.sample_rate
+        speed = float(tts_cfg.get("speed") or 1.0)
         self.syn_config = None
-        speed = float(c["tts"].get("speed") or 1.0)
         if speed != 1.0:
             try:
                 from piper import SynthesisConfig
@@ -653,13 +664,19 @@ class Brain(threading.Thread):
                     break
 
     def synth(self, text):
-        v = self.voice
-        if hasattr(v, "synthesize_stream_raw"):            # piper-tts 1.2.x
+        # Select a voice from the dominant alphabet; Faster-Whisper is unchanged.
+        cyrillic = len(re.findall(r"[А-Яа-яЁё]", text))
+        latin = len(re.findall(r"[A-Za-z]", text))
+        language = "ru" if cyrillic >= latin else "en"
+        if language not in self.voices:
+            language = self.default_tts_language
+        voice = self.voices[language]
+        if hasattr(voice, "synthesize_stream_raw"):        # piper-tts 1.2.x
             kw = {"length_scale": self.syn_config.length_scale} if self.syn_config else {}
-            data = b"".join(v.synthesize_stream_raw(text, **kw))
+            data = b"".join(voice.synthesize_stream_raw(text, **kw))
         else:                                              # piper-tts 1.3+
-            data = b"".join(ch.audio_int16_bytes for ch in v.synthesize(text, syn_config=self.syn_config))
-        return resample(np.frombuffer(data, dtype=np.int16), self.tts_rate, self.out_rate)
+            data = b"".join(ch.audio_int16_bytes for ch in voice.synthesize(text, syn_config=self.syn_config))
+        return resample(np.frombuffer(data, dtype=np.int16), voice.config.sample_rate, self.out_rate)
 
     def speaker(self, q):
         """Consumes ("mood", m) / ("say", text) items; synthesizes and plays in order."""
