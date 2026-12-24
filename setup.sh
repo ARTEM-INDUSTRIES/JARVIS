@@ -9,8 +9,8 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || fail "Python 3.11 is required (python3 was not found)."
 PY_VERSION="$("$PYTHON" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-"$PYTHON" -c 'import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] < (3, 13) else 1)' \
-  || fail "Unsupported Python $PY_VERSION. Use Python 3.11 or 3.12; CI is built with Python 3.11."
+"$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
+  || fail "Unsupported Python $PY_VERSION. JARVIS requires Python 3.11 or newer. Install a newer Python alongside your system Python; do not downgrade or replace the system Python."
 command -v curl >/dev/null 2>&1 || fail "curl is required."
 command -v awk >/dev/null 2>&1 || fail "awk is required."
 
