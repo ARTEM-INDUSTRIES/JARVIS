@@ -9,3 +9,7 @@ sounddevice>=0.4.6,<1
 argon2-cffi>=23.1,<26
 cryptography>=42,<47
 keyring>=25,<27
+
+# Automated test and static analysis tools.
+pytest>=8,<9
+pylint>=3.3,<4

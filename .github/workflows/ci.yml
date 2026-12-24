@@ -73,3 +73,62 @@ jobs:
           python -c "from platform_adapter import PLATFORM; print(PLATFORM.system); print(PLATFORM.capabilities())"
           if (!(Test-Path 'ui/qml/Desktop.qml')) { throw 'Desktop QML missing' }
           if (!(Test-Path 'ui/qml/Mobile.qml')) { throw 'Mobile QML missing' }
+
+  pytest:
+    name: Python tests (pytest)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ci-requirements.txt
+      - name: Install Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libxkbcommon0 libasound2 libdbus-1-3 \
+            libpulse0 libportaudio2
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ci-requirements.txt
+      - name: Run test suite
+        run: python -m pytest -q tests
+
+  pylint:
+    name: Static analysis (Pylint)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ci-requirements.txt
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r ci-requirements.txt
+      - name: Run Pylint
+        run: |
+          mapfile -t python_files < <(
+            git ls-files '*.py' |
+            grep -Ev '^(backups/|\.backups/|android_app/deployment/)'
+          )
+
+          if [ "${#python_files[@]}" -eq 0 ]; then
+            echo "No tracked Python source files were found."
+            exit 1
+          fi
+
+          # CI intentionally skips optional runtime/model packages.
+          # Keep missing-import diagnostics disabled while failing on other Pylint errors.
+          python -m pylint \
+            --errors-only \
+            --disable=import-error \
+            --score=n \
+            "${python_files[@]}"
