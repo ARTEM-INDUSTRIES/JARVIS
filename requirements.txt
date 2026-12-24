@@ -13,4 +13,6 @@ cryptography>=42,<47
 
 keyring>=25,<27
 piper-tts>=1.2,<2
-\n# Web search provider imported by agent_tools.py\nddgs>=9,<10\n
+
+# Web search provider imported by agent_tools.py
+ddgs>=9,<10
