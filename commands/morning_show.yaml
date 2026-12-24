@@ -5,6 +5,9 @@ triggers:
   - запусти утреннее шоу
   - доброе утро джарвис
   - jarvis morning show
+  - start the morning show
+  - play the morning show
+  - good morning jarvis
 steps:
   - weather
   - news
