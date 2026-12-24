@@ -191,9 +191,10 @@ class Brain(threading.Thread):
         self.open_audio()
 
         name = Path(str(c["wake"]["words"][0])).stem.split("_v0")[0].replace("_", " ")
+        # Keep the wake-word instruction visual only: startup speech is intrusive
+        # and competes with the first user command.
         greeting = f"Привет! Я Джарвис. Скажи «{name}» или дважды щёлкни по мне."
         self.show("happy", greeting, 6)
-        self.speak_text(greeting)
         time.sleep(1)
         self.show("neutral")
 
@@ -611,8 +612,9 @@ class Brain(threading.Thread):
                         speak_q.put(("say", spoken))
         except Exception as e:
             log.exception("Agent error")
-            self.show("confused", f"Ошибка агента: {str(e)[:100]}", 8)
-            speak_q.put(("say", "Не удалось выполнить задачу."))
+            # Errors are shown in the UI and log, not spoken as a repetitive
+            # generic phrase that provides no actionable information.
+            self.show("confused", f"Не удалось выполнить задачу: {str(e)[:100]}", 8)
         finally:
             speak_q.put(None)
             speaker.join()
