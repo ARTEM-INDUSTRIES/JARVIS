@@ -481,7 +481,48 @@ class Brain(threading.Thread):
         return " ".join(part.strip() for part in sections if part.strip()) or "Утреннее шоу завершено."
 
     # ---------------------------------------------------------- talking back
+    def localize_command_response(self, text, language):
+        """Translate built-in command output so commands speak the user's language."""
+        if language != "English" or not text.strip():
+            return text
+        llm = self.cfg["llm"]
+        body = {
+            "model": llm["model"],
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Translate the supplied assistant announcement into natural, concise English "
+                        "for spoken audio. Preserve all facts, numbers, names, URLs and meaning. "
+                        "Do not add commentary or answer the content. Return only the translation."
+                    ),
+                },
+                {"role": "user", "content": text},
+            ],
+            "stream": False,
+            "keep_alive": llm.get("keep_alive", "30m"),
+            "options": {"temperature": 0.1},
+        }
+        if llm.get("think") is not None:
+            body["think"] = bool(llm["think"])
+        try:
+            response = requests.post(
+                f"{str(llm['url']).rstrip('/')}/api/chat",
+                json=body,
+                timeout=(5, 120),
+            )
+            response.raise_for_status()
+            translated = response.json().get("message", {}).get("content", "").strip()
+            return translated or text
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            log.warning("Could not translate built-in command response: %s", exc)
+            return text
+
     def reply(self, user_text):
+        # Detect language before dispatch so built-in commands use it too.
+        cyrillic = len(re.findall(r"[А-Яа-яЁё]", user_text))
+        latin = len(re.findall(r"[A-Za-z]", user_text))
+        response_language = "English" if latin > cyrillic else "Russian"
         decrypt_match = re.search(
             r"\b(?:расшифруй|разблокируй|открой)\s+(?:файл\s+)?(?:хранилище|vault)(?:\s+jarvis)?\b",
             str(user_text).strip(),
@@ -556,6 +597,7 @@ class Brain(threading.Thread):
                 self.build_show_response(command["show"])
                 if command.get("show") else str(command.get("response") or "Готово.")
             )
+            answer = self.localize_command_response(answer, response_language)
             speak_q = queue.Queue()
             speaker = threading.Thread(target=self.speaker, args=(speak_q,), daemon=True)
             speaker.start()
@@ -576,10 +618,6 @@ class Brain(threading.Thread):
 
         llm = self.cfg["llm"]
         now = datetime.datetime.now().strftime("%A %d %B %Y, %H:%M")
-        # Choose the reply language from the latest utterance. Faster-Whisper itself stays unchanged.
-        cyrillic = len(re.findall(r"[А-Яа-яЁё]", user_text))
-        latin = len(re.findall(r"[A-Za-z]", user_text))
-        response_language = "English" if latin > cyrillic else "Russian"
         system = (
             f"{self.cfg['personality'].strip()}\\n\\n"
             f"{EMOTION_RULES}\\n"
