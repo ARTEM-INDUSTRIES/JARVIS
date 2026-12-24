@@ -141,7 +141,7 @@ try {
     if ((Get-Item -LiteralPath $VoiceModel).Length -lt 1MB) { throw 'The downloaded Piper voice model is unexpectedly small.' }
 
     Write-Step 'Validating Python runtime and Piper voice'
-    & $VenvPython -c "import PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; PiperVoice.load(r'$VoiceModel'); print('JARVIS runtime and Piper voice: OK')"
+    & $VenvPython -c "import sys, PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; PiperVoice.load(sys.argv[1]); print('JARVIS runtime and Piper voice: OK')" $VoiceModel
     if ($LASTEXITCODE -ne 0) { throw 'JARVIS runtime validation failed.' }
 
     Write-Step 'Creating Start menu and desktop shortcuts'
