@@ -39,8 +39,8 @@ if [[ "$(uname -s)" == Linux ]]; then
 Type=Application
 Name=Jarvis
 Comment=Voice assistant
-Exec="$INSTALL_DIR/launch-desktop.sh"
-Path="$INSTALL_DIR"
+Exec=$INSTALL_DIR/launch-desktop.sh
+Path=$INSTALL_DIR
 Terminal=false
 StartupNotify=true
 DBusActivatable=false
