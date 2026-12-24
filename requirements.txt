@@ -13,3 +13,6 @@ cryptography>=42,<47
 
 keyring>=25,<27
 piper-tts>=1.2,<2
+
+# Web search provider imported by agent_tools.py
+ddgs>=9,<10
