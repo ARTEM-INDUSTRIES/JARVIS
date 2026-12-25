@@ -100,7 +100,9 @@ TOOLS = [
     schema("trello_lists", "Получить списки выбранной доски Trello.", {"account": {"type": "string"}, "board_id": {"type": "string"}}, ["account", "board_id"]),
     schema("trello_create_card", "Создать карточку Trello. Перед созданием обязательно запроси явное подтверждение пользователя.", {"account": {"type": "string"}, "list_id": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"}}, ["account", "list_id", "name"]),
     schema("email_search", "Найти письма через IMAP SSL. Host и username берутся из аргументов, пароль — из системного хранилища.", {"account": {"type": "string"}, "host": {"type": "string"}, "username": {"type": "string"}, "mailbox": {"type": "string"}, "criteria": {"type": "string"}, "limit": {"type": "integer"}}, ["account", "host", "username"]),
-    schema("email_send", "Отправить письмо через SMTP SSL. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "username": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "host", "port", "username", "recipient", "subject", "body"]),
+
+    schema("gmail_search", "Найти письма через Gmail API с OAuth refresh token.", {"account": {"type": "string"}, "query": {"type": "string"}, "limit": {"type": "integer"}}, ["account"]),
+    schema("gmail_send", "Отправить письмо через Gmail API. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "recipient", "subject", "body"]),    schema("email_send", "Отправить письмо через SMTP SSL. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "username": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "host", "port", "username", "recipient", "subject", "body"]),
 ]
 
 
@@ -524,6 +526,10 @@ def execute(name, args, workspace):
             return json.dumps(integration_client.trello_lists(str(args.get("account", "")), str(args.get("board_id", ""))), ensure_ascii=False, indent=2)
         if name == "trello_create_card":
             return queue_approval(key, "integration_action", {"action": name, **args}, f"создать карточку Trello «{args.get('name', '')}»")
+        if name == "gmail_search":
+            return json.dumps(integration_client.gmail_search(str(args.get("account", "")), str(args.get("query", "is:unread")), int(args.get("limit", 20))), ensure_ascii=False, indent=2)
+        if name == "gmail_send":
+            return queue_approval(key, "integration_action", {"action": name, **args}, f"отправить письмо Gmail на {args.get('recipient', '')} с темой «{args.get('subject', '')}»")
         if name == "email_search":
             return json.dumps(integration_client.email_search(str(args.get("account", "")), str(args.get("host", "")), str(args.get("username", "")), str(args.get("mailbox", "INBOX")), str(args.get("criteria", "UNSEEN")), int(args.get("limit", 20))), ensure_ascii=False, indent=2)
         if name == "email_send":
@@ -638,6 +644,9 @@ def agent_chat(messages, llm, workspace):
             elif action == "email_send":
                 integration_client.email_send(str(args.get("account", "")), str(args.get("host", "")), int(args.get("port", 465)), str(args.get("username", "")), str(args.get("recipient", "")), str(args.get("subject", "")), str(args.get("body", "")))
                 result = "Письмо отправлено SMTP-сервером."
+            elif action == "gmail_send":
+                integration_client.gmail_send(str(args.get("account", "")), str(args.get("recipient", "")), str(args.get("subject", "")), str(args.get("body", "")))
+                result = "Письмо отправлено через Gmail API."
             else:
                 result = "Неизвестное действие интеграции."
         else:
