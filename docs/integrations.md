@@ -36,15 +36,28 @@ email: [mailru]
 ## Провайдеры
 
 - **GitHub:** Personal Access Token с минимальными необходимыми правами;
-  чтение репозиториев и issues. Для записи используйте отдельное явное
-  подтверждение и минимальные write scopes.
+  поддерживаются чтение репозиториев и issues.
 - **Trello:** API key и token; чтение досок/списков, создание карточек.
-- **Gmail, Mail.ru и другие почтовые сервисы:** IMAP SSL для чтения и SMTP SSL
-  для отправки. Настройте IMAP host, SMTP host/port, имя пользователя и
-  пароль приложения в настройках своего почтового провайдера.
-- OAuth authorization-code flow и встроенный мастер подключения пока не
-  реализованы. Для Gmail предпочтителен OAuth; пароль приложения/IMAP
-  доступен только если это разрешено настройками аккаунта.
+- **Gmail:** Gmail API с OAuth refresh token для поиска и отправки. Сохраните
+  client ID, client secret и refresh token одним JSON-секретом в keyring.
+  Создайте OAuth client в Google Cloud и запросите минимальные Gmail scopes.
+- **Mail.ru и другие почтовые сервисы:** IMAP SSL для чтения и SMTP SSL для
+  отправки. Настройте host, порт, имя пользователя и пароль приложения.
+
+Файловый `~/JarvisWorkspace/integrations.yaml` содержит только имена аккаунтов,
+не секреты:
+
+```yaml
+github: [personal]
+gmail: [personal]
+trello: [personal]
+email: [mailru]
+```
+
+Браузерный OAuth consent/callback и мастер подключения пока не реализованы.
+Refresh token Gmail нужно получить отдельно; JARVIS обновляет access token
+автоматически. Повторное согласие и отзыв OAuth-доступа выполняются через
+настройки аккаунта провайдера.
 
 ## Безопасность
 
