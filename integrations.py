@@ -31,7 +31,7 @@ class IntegrationError(RuntimeError):
 
 def save_credential(provider: str, account: str, secret: str) -> None:
     provider, account, secret = str(provider).strip(), str(account).strip(), str(secret)
-    if provider not in {"github", "trello", "email"} or not account or not secret:
+    if provider not in {"github", "trello", "email", "gmail"} or not account or not secret:
         raise ValueError("Укажи поддерживаемый сервис, аккаунт и непустой секрет.")
     keyring.set_password(KEYRING_SERVICE, f"{provider}:{account}", secret)
 
@@ -146,6 +146,73 @@ def trello_create_card(account: str, list_id: str, name: str, description: str =
                                               "desc": description[:10000]})
     return {"id": data.get("id"), "name": data.get("name"), "url": data.get("url")}
 
+
+
+def _gmail_token(account: str) -> str:
+    """Exchange a refresh token for a short-lived Gmail API access token."""
+    try:
+        config = json.loads(_credential("gmail", account))
+        required = ("client_id", "client_secret", "refresh_token")
+        if any(not config.get(key) for key in required):
+            raise ValueError
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise IntegrationError("Для Gmail сохраните JSON с client_id, client_secret и refresh_token в системное хранилище.") from exc
+    try:
+        response = requests.post("https://oauth2.googleapis.com/token",
+                                 data={"client_id": config["client_id"],
+                                       "client_secret": config["client_secret"],
+                                       "refresh_token": config["refresh_token"],
+                                       "grant_type": "refresh_token"}, timeout=TIMEOUT)
+        response.raise_for_status()
+        return str(response.json()["access_token"])
+    except (requests.RequestException, KeyError) as exc:
+        raise IntegrationError("Не удалось обновить OAuth-токен Gmail. Требуется повторная авторизация.") from exc
+
+
+def gmail_search(account: str, query: str = "is:unread", limit: int = 20) -> list[dict]:
+    token = _gmail_token(account)
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    try:
+        response = requests.get("https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                                headers=headers, params={"q": query, "maxResults": max(1, min(int(limit), 50))},
+                                timeout=TIMEOUT)
+        response.raise_for_status()
+        ids = [item["id"] for item in response.json().get("messages", [])]
+        messages = []
+        for message_id in ids:
+            item = requests.get(f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{quote(message_id, safe='')}",
+                                headers=headers, params={"format": "metadata", "metadataHeaders": ["Subject", "From", "Date"]},
+                                timeout=TIMEOUT)
+            item.raise_for_status()
+            payload = item.json()
+            headers_map = {h["name"].lower(): h["value"] for h in payload.get("payload", {}).get("headers", [])}
+            messages.append({"id": message_id, "subject": headers_map.get("subject", ""),
+                             "from": headers_map.get("from", ""), "date": headers_map.get("date", ""),
+                             "snippet": payload.get("snippet", "")})
+        return messages
+    except requests.RequestException as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        raise IntegrationError("Ошибка Gmail API" + (f" (HTTP {status_code})" if status_code else "") + ".") from exc
+
+
+def gmail_send(account: str, recipient: str, subject: str, body: str) -> None:
+    """Send through Gmail API; caller must obtain explicit approval."""
+    import base64
+    from email.message import EmailMessage
+    token = _gmail_token(account)
+    message = EmailMessage()
+    message["To"], message["Subject"] = recipient, subject
+    message.set_content(body)
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+    try:
+        response = requests.post("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                                 headers={"Authorization": f"Bearer {token}"},
+                                 json={"raw": raw}, timeout=TIMEOUT)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        raise IntegrationError("Не удалось отправить письмо через Gmail API" +
+                               (f" (HTTP {status_code})" if status_code else "") + ".") from exc
 
 def email_search(account: str, host: str, username: str, mailbox: str = "INBOX",
                  search_criteria: str = "UNSEEN", limit: int = 20) -> list[dict]:
