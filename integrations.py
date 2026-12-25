@@ -219,8 +219,7 @@ def email_search(account: str, host: str, username: str, mailbox: str = "INBOX",
                  search_criteria: str = "UNSEEN", limit: int = 20) -> list[dict]:
     """Search an IMAP mailbox; credentials are app passwords stored in keyring."""
     password = _credential("email", account)
-    if not host or not username or any(c in host for c in "\r
-"):
+    if not host or not username or any(c in host for c in ("\r", "\n")):
         raise ValueError("Укажи корректный IMAP host и username.")
     client = None
     try:
