@@ -355,6 +355,10 @@ Check the platform capability information. Some tools are intentionally unavaila
 - For Windows, verify that the MSVC environment is initialized and `dumpbin` is available.
 - For Android, check the JDK, SDK/NDK provisioning, and PySide6 Android deployment logs.
 
+## Service integrations
+
+JARVIS has an initial integration layer for GitHub, Gmail API, Trello, and generic IMAP/SMTP mail providers. See [integration setup and security notes](docs/integrations.md) for credential storage, supported operations, and current limitations. Credentials are stored in the operating-system keyring, not in `config.yaml`.
+
 ## Contributing
 
 Contributions, bug reports, and suggestions are welcome. Before opening a pull request, read [`CONTRIBUTING.md`](CONTRIBUTING.md) and follow the project's branch, commit, and code-quality conventions.
