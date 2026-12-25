@@ -56,7 +56,7 @@ def status() -> list[dict[str, Any]]:
     rows = []
     for provider, accounts in (("github", _accounts("github")),
                                ("trello", _accounts("trello")),
-                               ("email", _accounts("email"))):
+                               ("email", _accounts("email")),\n                               ("gmail", _accounts("gmail"))):
         rows.extend({"provider": provider, "account": account, "configured": True}
                     for account in accounts)
     return rows
