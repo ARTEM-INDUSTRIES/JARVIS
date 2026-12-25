@@ -238,7 +238,7 @@ def email_search(account: str, host: str, username: str, mailbox: str = "INBOX",
             typ, parts = client.fetch(message_id, "(BODY.PEEK[])")
             if typ != "OK":
                 continue
-            raw = next((part[1] for part in parts if isinstance(part, tuple)), None)
+            raw = next((tuple(part)[1] for part in parts if isinstance(part, tuple) and len(part) > 1), None)
             if not raw:
                 continue
             message = BytesParser(policy=default).parsebytes(raw)
