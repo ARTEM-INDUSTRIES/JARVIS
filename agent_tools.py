@@ -16,6 +16,7 @@ from urllib.parse import quote_plus, urljoin, urlparse
 
 import requests
 
+import integrations as integration_client
 from platform_adapter import PLATFORM, PlatformAdapter, UnsupportedPlatformError
 
 log = logging.getLogger("buddy.agent")
@@ -92,6 +93,17 @@ TOOLS = [
     schema("web_open", "Открыть публичную веб-страницу и извлечь её текст.", {"url": {"type": "string"}}, ["url"]),
     schema("service_control", "Посмотреть состояние или управлять службами текущей ОС. Linux: пользовательские systemd services. Windows: Windows Services. На Android недоступно.", {"action": {"type": "string", "enum": ["status", "is-active", "start", "stop", "restart", "enable", "disable"]}, "service": {"type": "string"}}, ["action", "service"]),
     schema("package_manager", "Искать, устанавливать или удалять пакеты через нативный менеджер ОС: pacman/apt/dnf/zypper на Linux, winget на Windows. На Android недоступно.", {"action": {"type": "string", "enum": ["query", "install", "remove"]}, "packages": {"type": "array", "items": {"type": "string"}}}, ["action", "packages"]),
+    schema("integrations_status", "Показать настроенные интеграции без раскрытия секретов.", {}, []),
+    schema("github_repositories", "Получить репозитории подключённого GitHub-аккаунта. Укажи account из integrations.yaml.", {"account": {"type": "string"}}, ["account"]),
+    schema("github_issues", "Найти issues в репозитории GitHub.", {"account": {"type": "string"}, "repository": {"type": "string"}, "query": {"type": "string"}}, ["account", "repository"]),
+    schema("trello_boards", "Получить доски подключённого Trello-аккаунта.", {"account": {"type": "string"}}, ["account"]),
+    schema("trello_lists", "Получить списки выбранной доски Trello.", {"account": {"type": "string"}, "board_id": {"type": "string"}}, ["account", "board_id"]),
+    schema("trello_create_card", "Создать карточку Trello. Перед созданием обязательно запроси явное подтверждение пользователя.", {"account": {"type": "string"}, "list_id": {"type": "string"}, "name": {"type": "string"}, "description": {"type": "string"}}, ["account", "list_id", "name"]),
+    schema("email_search", "Найти письма через IMAP SSL. Host и username берутся из аргументов, пароль — из системного хранилища.", {"account": {"type": "string"}, "host": {"type": "string"}, "username": {"type": "string"}, "mailbox": {"type": "string"}, "criteria": {"type": "string"}, "limit": {"type": "integer"}}, ["account", "host", "username"]),
+
+    schema("gmail_search", "Найти письма через Gmail API с OAuth refresh token.", {"account": {"type": "string"}, "query": {"type": "string"}, "limit": {"type": "integer"}}, ["account"]),
+    schema("gmail_send", "Отправить письмо через Gmail API. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "recipient", "subject", "body"]),
+    schema("email_send", "Отправить письмо через SMTP SSL. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "username": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "host", "port", "username", "recipient", "subject", "body"]),
 ]
 
 
@@ -503,6 +515,26 @@ def execute(name, args, workspace):
     key = str(workspace)
     args = args if isinstance(args, dict) else {}
     try:
+        if name == "integrations_status":
+            return json.dumps(integration_client.status(), ensure_ascii=False, indent=2)
+        if name == "github_repositories":
+            return json.dumps(integration_client.github_repositories(str(args.get("account", ""))), ensure_ascii=False, indent=2)
+        if name == "github_issues":
+            return json.dumps(integration_client.github_issues(str(args.get("account", "")), str(args.get("repository", "")), str(args.get("query", "is:open"))), ensure_ascii=False, indent=2)
+        if name == "trello_boards":
+            return json.dumps(integration_client.trello_boards(str(args.get("account", ""))), ensure_ascii=False, indent=2)
+        if name == "trello_lists":
+            return json.dumps(integration_client.trello_lists(str(args.get("account", "")), str(args.get("board_id", ""))), ensure_ascii=False, indent=2)
+        if name == "trello_create_card":
+            return queue_approval(key, "integration_action", {"action": name, **args}, f"создать карточку Trello «{args.get('name', '')}»")
+        if name == "gmail_search":
+            return json.dumps(integration_client.gmail_search(str(args.get("account", "")), str(args.get("query", "is:unread")), int(args.get("limit", 20))), ensure_ascii=False, indent=2)
+        if name == "gmail_send":
+            return queue_approval(key, "integration_action", {"action": name, **args}, f"отправить письмо Gmail на {args.get('recipient', '')} с темой «{args.get('subject', '')}»")
+        if name == "email_search":
+            return json.dumps(integration_client.email_search(str(args.get("account", "")), str(args.get("host", "")), str(args.get("username", "")), str(args.get("mailbox", "INBOX")), str(args.get("criteria", "UNSEEN")), int(args.get("limit", 20))), ensure_ascii=False, indent=2)
+        if name == "email_send":
+            return queue_approval(key, "integration_action", {"action": name, **args}, f"отправить письмо на {args.get('recipient', '')} с темой «{args.get('subject', '')}»")
         if name == "platform_info":
             return platform_info(args, workspace)
         if name == "read_file":
@@ -606,6 +638,18 @@ def agent_chat(messages, llm, workspace):
             result = service_action(args)
         elif kind == "package_manager":
             result = package_action(args)
+        elif kind == "integration_action":
+            action = args.pop("action", "")
+            if action == "trello_create_card":
+                result = json.dumps(integration_client.trello_create_card(str(args.get("account", "")), str(args.get("list_id", "")), str(args.get("name", "")), str(args.get("description", ""))), ensure_ascii=False)
+            elif action == "email_send":
+                integration_client.email_send(str(args.get("account", "")), str(args.get("host", "")), int(args.get("port", 465)), str(args.get("username", "")), str(args.get("recipient", "")), str(args.get("subject", "")), str(args.get("body", "")))
+                result = "Письмо отправлено SMTP-сервером."
+            elif action == "gmail_send":
+                integration_client.gmail_send(str(args.get("account", "")), str(args.get("recipient", "")), str(args.get("subject", "")), str(args.get("body", "")))
+                result = "Письмо отправлено через Gmail API."
+            else:
+                result = "Неизвестное действие интеграции."
         else:
             result = "Неизвестная ожидающая операция."
         history.append({"role": "user", "content": f"Пользователь подтвердил действие {kind}. Фактический результат:\n{result}\nСообщи результат честно, не повторяй действие."})
