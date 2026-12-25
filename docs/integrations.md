@@ -16,6 +16,8 @@ from integrations import save_credential
 save_credential("github", "personal", "github-token")
 save_credential("trello", "personal", "trello-api-key:trello-token")
 save_credential("email", "mailru", "mailru-app-password")
+# Keep OAuth configuration together as a keyring secret:
+save_credential("gmail", "personal", '{"client_id":"…","client_secret":"…","refresh_token":"…"}')
 ```
 
 Не передавайте секреты голосовому ассистенту и не вставляйте их в команды,
