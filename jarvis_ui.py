@@ -338,7 +338,7 @@ class JarvisBackend(QObject):
             self._bridge.securityResult.emit(True, f"Объект успешно зашифрован: {encrypted.name}")
         except Exception as exc:
             log.exception("Vault encryption failed")
-            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\\n{exc}")
+            QMessageBox.critical(None, "JARVIS SECURITY", f"Не удалось зашифровать объект:\n{exc}")
             self._bridge.securityResult.emit(False, f"Не удалось зашифровать объект: {exc}")
 
     @Slot()

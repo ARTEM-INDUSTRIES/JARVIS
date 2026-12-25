@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 os.environ.setdefault("QSG_RHI_BACKEND", "software")
 
-from PySide6.QtCore import Property, QSize, QTimer, QUrl, Slot
+from PySide6.QtCore import Property, QSize, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
@@ -104,6 +104,44 @@ class DummyJarvis(QObject):
     def importGGUF(self, _path, _tag):
         pass
 
+    @Property("QVariantList", constant=True)
+    def todoTasks(self):
+        return []
+
+    @Property(str, constant=True)
+    def weatherCity(self):
+        return ""
+
+    @Property(bool, constant=True)
+    def weatherKeyConfigured(self):
+        return False
+
+    @Property(str, constant=True)
+    def weatherUnits(self):
+        return "metric"
+
+    todoOpenRequested = Signal()
+
+    @Slot()
+    def refreshTodoTasks(self):
+        pass
+
+    @Slot(str)
+    def addTodoTask(self, _title):
+        pass
+
+    @Slot(str)
+    def removeTodoTask(self, _task_id):
+        pass
+
+    @Slot(str, bool)
+    def setTodoTaskCompleted(self, _task_id, _completed):
+        pass
+
+    @Slot(str, str, str, result=bool)
+    def saveWeatherSettings(self, _api_key, _city, _units):
+        return False
+
 
 def main() -> int:
     if len(sys.argv) != 3:
@@ -149,14 +187,14 @@ def main() -> int:
             result_holder["ok"] = True
         except Exception as exc:  # noqa: BLE001
             result_holder["error"] = str(exc)
-        app.quit()
+        app.exit(0)
 
     grab = brand.grabToImage(QSize(512, 512))
     if grab is None:
         print("Qt could not capture the existing QML logo.", file=sys.stderr)
         return 5
     grab.ready.connect(lambda: on_ready(grab))
-    QTimer.singleShot(10000, app.quit)
+    QTimer.singleShot(10000, lambda: app.exit(0))
     app.exec()
 
     if not result_holder["ok"]:

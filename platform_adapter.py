@@ -225,9 +225,13 @@ class PlatformAdapter:
                     return True
                 except (OSError, ValueError):
                     return False
-            if first == "git" and len(parts) > 1 and parts[1] in {
+            # Only harmless flags: options like --output=FILE or -c key=value can
+            # write files or run external commands and must require approval.
+            safe_git_flags = {"-s", "--short", "--porcelain", "--oneline", "--stat", "--name-only"}
+            if (first == "git" and len(parts) > 1 and parts[1] in {
                 "status", "diff", "log", "branch", "show", "rev-parse", "ls-files"
-            }:
+            } and all(not part.startswith("-") or part in safe_git_flags for part in parts[2:])
+              and all("=" not in part for part in parts[2:])):
                 return True
             if parts[:2] in (["pacman", "-Q"], ["yay", "-Q"]):
                 return True

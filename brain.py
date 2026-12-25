@@ -601,7 +601,7 @@ class Brain(threading.Thread):
             speak_q = queue.Queue()
             speaker = threading.Thread(target=self.speaker, args=(speak_q,), daemon=True)
             speaker.start()
-            for sentence in re.split(r"(?<=[.!?])\\s+", answer.strip()):
+            for sentence in re.split(r"(?<=[.!?])\s+", answer.strip()):
                 if sentence:
                     for tag in TAG_RE.findall(sentence):
                         if tag.lower() in MOODS:
@@ -619,9 +619,9 @@ class Brain(threading.Thread):
         llm = self.cfg["llm"]
         now = datetime.datetime.now().strftime("%A %d %B %Y, %H:%M")
         system = (
-            f"{self.cfg['personality'].strip()}\\n\\n"
-            f"{EMOTION_RULES}\\n"
-            f"Current date and time: {now}.\\n"
+            f"{self.cfg['personality'].strip()}\n\n"
+            f"{EMOTION_RULES}\n"
+            f"Current date and time: {now}.\n"
             "Ты — автономный локальный ИИ-агент Jarvis, а не просто чат-бот. "
             "Для действий используй доступные инструменты. "
             "Файлы можно читать, создавать, редактировать, дополнять и искать "
@@ -655,7 +655,7 @@ class Brain(threading.Thread):
             answer = agent_chat(messages, llm, Path.home() / "JarvisWorkspace")
             if not answer.strip():
                 answer = "Готово."
-            for sentence in re.split(r"(?<=[.!?])\\s+", answer.strip()):
+            for sentence in re.split(r"(?<=[.!?])\s+", answer.strip()):
                 if sentence:
                     raw_reply.append(sentence)
                     for tag in TAG_RE.findall(sentence):

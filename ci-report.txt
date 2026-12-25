@@ -1,0 +1,64 @@
+[PASS] Desktop project source tree
+[PASS] Shell installer and launcher syntax
+[PASS] Python syntax
+test_destructive_command_does_not_use_fuzzy_matching (test_command_manager.CommandManagerMatchingTests.test_destructive_command_does_not_use_fuzzy_matching) ... ok
+test_destructive_command_still_matches_exact_trigger (test_command_manager.CommandManagerMatchingTests.test_destructive_command_still_matches_exact_trigger) ... ok
+test_fuzzy_matching_allows_words_around_a_mistyped_trigger (test_command_manager.CommandManagerMatchingTests.test_fuzzy_matching_allows_words_around_a_mistyped_trigger) ... ok
+test_show_command_dispatches_sequence_with_exact_trigger (test_command_manager.CommandManagerMatchingTests.test_show_command_dispatches_sequence_with_exact_trigger) ... ok
+test_show_command_matches_small_transcription_error (test_command_manager.CommandManagerMatchingTests.test_show_command_matches_small_transcription_error) ... ok
+test_unrelated_phrase_does_not_match (test_command_manager.CommandManagerMatchingTests.test_unrelated_phrase_does_not_match) ... ok
+test_folder_round_trip_uses_workspace_key_without_password (test_passwordless_vault.PasswordlessVaultTests.test_folder_round_trip_uses_workspace_key_without_password) ... ok
+test_missing_workspace_key_fails_closed (test_passwordless_vault.PasswordlessVaultTests.test_missing_workspace_key_fails_closed) ... ok
+test_existing_destination_is_never_overwritten (test_security_core.VaultCoreTests.test_existing_destination_is_never_overwritten) ... ok
+test_file_round_trip_and_source_is_preserved (test_security_core.VaultCoreTests.test_file_round_trip_and_source_is_preserved) ... ok
+test_folder_round_trip (test_security_core.VaultCoreTests.test_folder_round_trip) ... ok
+test_wrong_password_does_not_publish_plaintext (test_security_core.VaultCoreTests.test_wrong_password_does_not_publish_plaintext) ... ok
+test_add_and_persist_tasks (test_todo_manager.TodoManagerTests.test_add_and_persist_tasks) ... ok
+test_add_to_do_phrase_variants (test_todo_manager.TodoManagerTests.test_add_to_do_phrase_variants) ... ok
+test_ambiguous_partial_title_is_not_deleted (test_todo_manager.TodoManagerTests.test_ambiguous_partial_title_is_not_deleted) ... ok
+test_bare_add_task_asks_for_title_and_opens_list (test_todo_manager.TodoManagerTests.test_bare_add_task_asks_for_title_and_opens_list) ... ok
+test_cancel_means_uncomplete_not_delete (test_todo_manager.TodoManagerTests.test_cancel_means_uncomplete_not_delete) ... ok
+test_empty_task_rejected (test_todo_manager.TodoManagerTests.test_empty_task_rejected) ... ok
+test_follow_up_phrase_completes_pending_add_request (test_todo_manager.TodoManagerTests.test_follow_up_phrase_completes_pending_add_request) ... ok
+test_fuzzy_title_match_does_not_choose_between_similar_tasks (test_todo_manager.TodoManagerTests.test_fuzzy_title_match_does_not_choose_between_similar_tasks) ... ok
+test_fuzzy_title_match_does_not_match_unrelated_task (test_todo_manager.TodoManagerTests.test_fuzzy_title_match_does_not_match_unrelated_task) ... ok
+test_fuzzy_title_match_handles_small_recognition_errors (test_todo_manager.TodoManagerTests.test_fuzzy_title_match_handles_small_recognition_errors) ... ok
+test_json_is_written_as_utf8 (test_todo_manager.TodoManagerTests.test_json_is_written_as_utf8) ... ok
+test_natural_add_phrase_without_colon (test_todo_manager.TodoManagerTests.test_natural_add_phrase_without_colon) ... ok
+test_open_list_phrase_variants (test_todo_manager.TodoManagerTests.test_open_list_phrase_variants) ... ok
+test_pending_add_can_be_cancelled (test_todo_manager.TodoManagerTests.test_pending_add_can_be_cancelled) ... ok
+test_remove_deletes_task (test_todo_manager.TodoManagerTests.test_remove_deletes_task) ... ok
+test_separate_manager_instances_see_shared_file_updates (test_todo_manager.TodoManagerTests.test_separate_manager_instances_see_shared_file_updates) ... ok
+test_voice_add_remove_complete_and_show (test_todo_manager.TodoManagerTests.test_voice_add_remove_complete_and_show) ... ok
+test_voice_add_understands_spoken_todo_variants (test_todo_manager.TodoManagerTests.test_voice_add_understands_spoken_todo_variants) ... ok
+test_failed_save_does_not_wipe_plaintext (test_vault_session.VaultMemoryTreeTests.test_failed_save_does_not_wipe_plaintext) ... ok
+test_memory_limit (test_vault_session.VaultMemoryTreeTests.test_memory_limit) ... ok
+test_reopen_cancels_pending_lock (test_vault_session.VaultMemoryTreeTests.test_reopen_cancels_pending_lock) ... ok
+test_session_waits_until_last_handle_closes_then_saves (test_vault_session.VaultMemoryTreeTests.test_session_waits_until_last_handle_closes_then_saves) ... ok
+test_write_read_and_nested_directories (test_vault_session.VaultMemoryTreeTests.test_write_read_and_nested_directories) ... ok
+test_zip_round_trip_and_path_traversal_rejected (test_vault_session.VaultMemoryTreeTests.test_zip_round_trip_and_path_traversal_rejected) ... ok
+test_snapshot_is_authenticated_and_round_trips (test_vault_snapshot.VaultSnapshotTests.test_snapshot_is_authenticated_and_round_trips) ... ok
+test_snapshot_size_limit (test_vault_snapshot.VaultSnapshotTests.test_snapshot_size_limit) ... ok
+test_401_explains_that_provider_rejected_key_without_leaking_it (test_weather.WeatherTests.test_401_explains_that_provider_rejected_key_without_leaking_it) ... ok
+test_404_explains_city_not_found (test_weather.WeatherTests.test_404_explains_city_not_found) ... ok
+test_clothing_advice_mentions_rain_and_cold (test_weather.WeatherTests.test_clothing_advice_mentions_rain_and_cold) ... ok
+test_connection_error_does_not_expose_request_details (test_weather.WeatherTests.test_connection_error_does_not_expose_request_details) ... ok
+test_fetch_uses_configured_city_and_fahrenheit (test_weather.WeatherTests.test_fetch_uses_configured_city_and_fahrenheit) ... ok
+test_missing_key_is_reported_before_network_request (test_weather.WeatherTests.test_missing_key_is_reported_before_network_request) ... ok
+test_report_contains_city_and_fahrenheit (test_weather.WeatherTests.test_report_contains_city_and_fahrenheit) ... ok
+test_saved_key_can_be_loaded_by_weather_client (test_weather.WeatherTests.test_saved_key_can_be_loaded_by_weather_client) ... ok
+test_timeout_has_safe_actionable_message (test_weather.WeatherTests.test_timeout_has_safe_actionable_message) ... ok
+
+----------------------------------------------------------------------
+Ran 47 tests in 1.562s
+
+OK
+[PASS] Unit tests
+02:48:59 INFO QML interface loaded successfully (desktop): /home/artem/Проекты/JARVIS/ui/qml/Desktop.qml
+[PASS] QML load: desktop
+02:49:00 INFO QML interface loaded successfully (mobile): /home/artem/Проекты/JARVIS/ui/qml/Mobile.qml
+[PASS] QML load: mobile
+Platform adapter: linux
+Capabilities: {'platform': 'linux', 'shell': 'Bash (or sh fallback)', 'service_control': 'systemd user services', 'package_manager': 'dnf', 'files': 'JarvisWorkspace and configured project directory', 'web_search': True}
+[PASS] Platform adapter import
+CI_VALIDATION=PASS
