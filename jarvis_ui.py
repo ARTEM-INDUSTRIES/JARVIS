@@ -9,10 +9,9 @@ import subprocess
 
 import requests
 import yaml
-from PySide6.QtCore import QObject, Property, Signal, Slot, QSignalBlocker, QUrl, QThread, QSize
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QThread, QSize
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtWidgets import (QMenu, QStyle, QSystemTrayIcon, QFileDialog, QDialog,
+from PySide6.QtWidgets import (QFileDialog, QDialog,
                                QLineEdit, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QMessageBox, QInputDialog)
 
 from brain import Brain
@@ -614,10 +613,10 @@ class JarvisBackend(QObject):
 
 
 def launch_qml(app, cfg, args):
-    """Create the QML window, system tray and the existing Python Brain."""
+    """Create the QML window and the existing Python Brain."""
     app.setApplicationName("Jarvis")
     app.setOrganizationName("Jarvis")
-    app.setQuitOnLastWindowClosed(False)
+    app.setQuitOnLastWindowClosed(True)
 
     bridge = Bridge()
     bridge.shutdown.connect(app.quit)
@@ -652,40 +651,6 @@ def launch_qml(app, cfg, args):
     window.resize(fixed_size)
     window.show()
 
-    tray_icon = app.style().standardIcon(QStyle.SP_ComputerIcon)
-    tray = QSystemTrayIcon(QIcon(tray_icon), app)
-    tray.setToolTip("Jarvis — локальный интеллектуальный помощник")
-    menu = QMenu()
-    show_action = menu.addAction("Показать Jarvis")
-    talk_action = menu.addAction("Сказать команду")
-    mute_action = menu.addAction("Отключить микрофон")
-    mute_action.setCheckable(True)
-    menu.addSeparator()
-    quit_action = menu.addAction("Полностью выйти")
-
-    def show_window():
-        window.show()
-        window.raise_()
-        window.requestActivate()
-
-    show_action.triggered.connect(show_window)
-    talk_action.triggered.connect(lambda: (show_window(), backend.talk()))
-    mute_action.toggled.connect(backend.setMuted)
-    quit_action.triggered.connect(app.quit)
-    tray.setContextMenu(menu)
-    tray.activated.connect(
-        lambda reason: show_window()
-        if reason == QSystemTrayIcon.DoubleClick else None
-    )
-    tray.show()
-
-    def sync_mute_action(muted):
-        blocker = QSignalBlocker(mute_action)
-        mute_action.setChecked(bool(muted))
-        mute_action.setText("Включить микрофон" if muted else "Отключить микрофон")
-        del blocker
-
-    backend.mutedChanged.connect(sync_mute_action)
     brain_ref = {}
     backend.talkRequested.connect(lambda: brain_ref["brain"].talk_now.set() if "brain" in brain_ref else None)
     backend.muteRequested.connect(lambda muted: brain_ref["brain"].set_muted(muted) if "brain" in brain_ref else None)
