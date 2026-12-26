@@ -67,6 +67,17 @@ class CommandManagerMatchingTests(unittest.TestCase):
         })
         self.assertIsNone(manager.dispatch("выключи джарвиc"))
 
+    def test_job_command_does_not_use_fuzzy_matching(self):
+        manager = self.make_manager({
+            "job.yaml": (
+                "name: safe_job\n"
+                "type: job\n"
+                "triggers:\n  - запусти резервное копирование\n"
+                "command:\n  - echo\n  - backup\n"
+            )
+        })
+        self.assertIsNone(manager.dispatch("запусти резервное копированее"))
+
     def test_destructive_command_still_matches_exact_trigger(self):
         manager = self.make_manager({
             "shutdown.yaml": (
