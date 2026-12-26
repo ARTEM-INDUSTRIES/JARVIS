@@ -664,6 +664,15 @@ def launch_qml(app, cfg, args):
             todo_manager=todo_manager,
         )
         brain_ref["brain"] = brain
+
+        def shutdown_brain():
+            brain.stop()
+            if brain.is_alive():
+                brain.join(timeout=3.0)
+                if brain.is_alive():
+                    log.warning("Voice pipeline did not stop within the shutdown timeout")
+
+        app.aboutToQuit.connect(shutdown_brain)
         brain.start()
     else:
         backend.setCaption("Демо интерфейса Jarvis. Голосовой движок не запущен.", 8.0)
