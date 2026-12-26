@@ -638,8 +638,8 @@ NO_RE = re.compile(r"^\s*(нет|отмена|отмени|не выполнят
 
 def _explicit_website_request(text):
     """Recognize direct spoken shortcuts without relying on an LLM tool decision."""
-    command = re.sub(r"^\s*(?:эй\\s+)?(?:джарвис|jarvis)[,!: ]*", "", str(text or "").strip(), flags=re.IGNORECASE)
-    match = re.fullmatch(r"(?:открой|запусти|перейди на)\s+(?:(?:сайт|вкладку|страницу)\\s+ )?(.+?)\s*[.!?]*", command, flags=re.IGNORECASE)
+    command = re.sub(r"^\s*(?:эй\s+)?(?:джарвис|jarvis)[,!: ]*", "", str(text or "").strip(), flags=re.IGNORECASE)
+    match = re.fullmatch(r"(?:открой|запусти|перейди на)\s+(?:(?:сайт|вкладку|страницу)\s+)?(.+?)\s*[.!?]*", command, flags=re.IGNORECASE)
     if not match:
         return None
     site = re.sub(r"\s+", " ", match.group(1).strip().casefold())
