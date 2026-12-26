@@ -31,11 +31,6 @@ ApplicationWindow {
         return "СИСТЕМА ГОТОВА"
     }
 
-    onClosing: function(close) {
-        close.accepted = false
-        win.hide()
-    }
-
     background: Rectangle {
         color: "#070B12"
         Rectangle {
