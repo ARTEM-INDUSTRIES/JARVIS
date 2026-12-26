@@ -636,6 +636,16 @@ YES_RE = re.compile(r"^\s*(да|ага|подтверждаю|разрешаю|�
 NO_RE = re.compile(r"^\s*(нет|отмена|отмени|не выполнять|не надо)\s*[.!]*$", re.IGNORECASE)
 
 
+def _explicit_website_request(text):
+    """Recognize direct spoken shortcuts without relying on an LLM tool decision."""
+    command = re.sub(r"^\\s*(?:эй\\s+)?(?:джарвис|jarvis)[,!: ]*", "", str(text or "").strip(), flags=re.IGNORECASE)
+    match = re.fullmatch(r"(?:открой|запусти|перейди на)\\s+(?:(?:сайт|вкладку|страницу)\\s+)?(.+?)\\s*[.!?]*", command, flags=re.IGNORECASE)
+    if not match:
+        return None
+    site = re.sub(r"\\s+", " ", match.group(1).strip().casefold())
+    return site if site in WEBSITE_SHORTCUTS else None
+
+
 def _explicit_search_request(text):
     text = str(text or "").strip()
     if not text:
@@ -702,6 +712,11 @@ def agent_chat(messages, llm, workspace):
         with _LOCK:
             _PENDING.pop(key, None)
         history.append({"role": "system", "content": "Предыдущее действие не было подтверждено и отменено. Не выполняй его."})
+
+    # Direct website shortcuts open a fixed allowlisted URL in a browser tab.
+    website_request = _explicit_website_request(latest)
+    if website_request:
+        return open_website({"site": website_request}, workspace)
 
     # Explicit search phrases always invoke the real search function directly.
     search_request = _explicit_search_request(latest)
