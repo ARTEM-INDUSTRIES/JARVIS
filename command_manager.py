@@ -8,10 +8,10 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from platform_adapter import PlatformAdapter
-
 import yaml
 from rapidfuzz import fuzz
+
+from platform_adapter import PlatformAdapter
 
 log = logging.getLogger("buddy.commands")
 _ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show", "web"}
