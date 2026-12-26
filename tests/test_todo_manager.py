@@ -97,6 +97,8 @@ class TodoManagerTests(unittest.TestCase):
             "Эй, Джарвис, список задач",
             "Hey Jarvis, список задач",
             "Жарвис, список задач",
+            "Hey Jarvis, hey Jarvis список задач",
+            "Эй, Джарвис, эй, Жарвис, список задач",
         )
         for phrase in phrases:
             handled, _, should_open = self.manager.handle_voice(phrase)
