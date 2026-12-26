@@ -94,6 +94,7 @@ class Brain(threading.Thread):
         self.commands = CommandManager(self.base_dir)
         self.todo_manager = todo_manager
         self.talk_now = threading.Event()
+        self.stop_event = threading.Event()
         self.tts_active = threading.Event()
         self.muted = False
         self.mic_q = queue.Queue()
@@ -141,14 +142,33 @@ class Brain(threading.Thread):
             pass
 
     # ---------------------------------------------------------- startup
+    def stop(self):
+        """Request a clean shutdown of the voice pipeline."""
+        self.stop_event.set()
+        self.talk_now.set()
+        self.drain()
+
     def run(self):
         try:
             self.setup()
+            if not self.stop_event.is_set():
+                self.loop()
         except Exception as e:      # show the problem on the buddy itself
-            log.exception("Startup failed")
-            self.show("confused", f"Startup failed: {e}", 3600)
-            return
-        self.loop()
+            if not self.stop_event.is_set():
+                log.exception("Startup failed")
+                self.show("confused", f"Startup failed: {e}", 3600)
+        finally:
+            mic = getattr(self, "mic", None)
+            if mic is not None:
+                try:
+                    mic.stop()
+                except Exception:
+                    log.debug("Microphone stream was already stopped", exc_info=True)
+                try:
+                    mic.close()
+                except Exception:
+                    log.debug("Microphone stream was already closed", exc_info=True)
+            log.info("Voice pipeline stopped")
 
     def setup(self):
         c = self.cfg
@@ -320,7 +340,7 @@ class Brain(threading.Thread):
     # ---------------------------------------------------------- main loop
     def loop(self):
         thr = float(self.cfg["wake"]["threshold"])
-        while True:
+        while not self.stop_event.is_set():
             try:
                 block = self.mic_q.get(timeout=0.5)
             except queue.Empty:
@@ -360,7 +380,7 @@ class Brain(threading.Thread):
         self.sleep_state = 0
         a = self.cfg["audio"]
         start_timeout, first = 5.0, True
-        while True:
+        while not self.stop_event.is_set():
             if first and self.cfg["wake"].get("chime", True):
                 self.ui.mood.emit("listening")
                 self.chime()
@@ -368,12 +388,16 @@ class Brain(threading.Thread):
                 time.sleep(0.45)
                 self.drain()
             audio = self.record(start_timeout)
+            if self.stop_event.is_set():
+                break
             if audio is None:
                 if first:
                     self.show("confused", "…?", 2)
                     time.sleep(1.2)
                 break
             text = self.transcribe(audio)
+            if self.stop_event.is_set():
+                break
             if not text:
                 self.show("confused", "Sorry, I didn't catch that.", 3)
                 time.sleep(1.5)
@@ -388,6 +412,8 @@ class Brain(threading.Thread):
             start_timeout = follow_up
 
         self.drain()
+        if self.stop_event.is_set():
+            return
         try:
             self.oww.reset()
         except Exception:
@@ -404,9 +430,9 @@ class Brain(threading.Thread):
         frames, started, silent = [], False, 0.0
         t0 = time.monotonic()
         speech_t0 = t0
-        while True:
+        while not self.stop_event.is_set():
             try:
-                b = self.mic_q.get(timeout=1)
+                b = self.mic_q.get(timeout=0.25)
             except queue.Empty:
                 if not started and time.monotonic() - t0 > start_timeout:
                     return None
@@ -425,6 +451,8 @@ class Brain(threading.Thread):
                 silent = 0.0 if loud else silent + BLOCK_SEC
                 if silent >= float(a["silence_seconds"]) or now - speech_t0 > float(a["max_listen_seconds"]):
                     break
+        if self.stop_event.is_set() or not frames:
+            return None
         self.ui.mood.emit("thinking")
         return np.concatenate(frames).astype(np.float32) / 32768.0
 
