@@ -31,7 +31,7 @@ The project currently targets **Linux x86_64**, **Windows x64**, and **Android A
 - **Voice interaction** — speech recognition, LLM-generated answers, and spoken responses.
 - **General questions** — ask questions and receive answers from the configured language model.
 - **Web search** — search the web and open public pages through the assistant's tools.
-- **Voice website shortcuts** — say “Hey JARVIS, open YouTube” or “open music” to launch YouTube or YouTube Music in a new browser tab. Linux and Windows are supported; shortcuts use a fixed site allowlist.
+- **YAML web commands** — create `type: web` commands with a required `url` field to open any configured HTTP(S) page in a new browser tab. Example commands for YouTube and YouTube Music are included in `commands/`.
 - **File operations** — list, search, read, write, and edit files in the permitted workspace/project locations.
 - **Computer tools** — run supported commands and interact with services or package managers on supported desktop platforms, subject to platform capabilities and permissions.
 - **Desktop controls** — manage the assistant and microphone listening from the application interface.
@@ -200,6 +200,20 @@ The main configuration file is [`config.yaml`](config.yaml). It stores the setti
 - **Speech recognition:** model, language, device, and compute type.
 - **Language model:** Ollama endpoint, model name, temperature, conversation history, and related options.
 
+### YAML Web Commands
+
+Browser pages are configured like other voice commands in `commands/*.yaml`. A web command must include a valid `http://` or `https://` URL:
+
+```yaml
+name: youtube_music
+type: web
+triggers:
+  - открой музыку
+  - открой youtube music
+url: https://music.youtube.com/
+```
+
+Add or edit a YAML file, then reload/restart JARVIS so it loads the command. The URL is taken from the YAML file; JARVIS does not guess or search for a destination. Browser launching is supported on Linux and Windows. Android reports that desktop browser launching is unavailable.
 ### Weather and Morning Show
 
 Configure the OpenWeatherMap API key, city, and temperature units in the JARVIS settings interface. The API key is stored in a per-user local secrets file outside the repository; the city and units are synchronized with `config.yaml`. Add RSS/Atom feed URLs to `news.sources` in `config.yaml` to include headlines in the Morning Show. The sample command is `commands/morning_show.yaml`; say “включи утреннее шоу” to run it. Fahrenheit (`imperial`) is the default; choose Celsius (`metric`) in settings if preferred. The settings indicator confirms only that the key was saved locally; it does not verify that OpenWeatherMap has activated or accepted it. The first weather request checks the key and reports a specific safe error (for example, rejected key, city not found, rate limit, or connection timeout). A newly created key may take time to become active.
