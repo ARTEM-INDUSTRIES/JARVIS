@@ -642,7 +642,7 @@ def _explicit_website_request(text):
     match = re.fullmatch(r"(?:открой|запусти|перейди на)\\s+(?:(?:сайт|вкладку|страницу)\\s+)?(.+?)\\s*[.!?]*", command, flags=re.IGNORECASE)
     if not match:
         return None
-    site = re.sub(r"\\s+", " ", match.group(1).strip().casefold())
+    site = re.sub(r"\s+", " ", match.group(1).strip().casefold())
     return site if site in WEBSITE_SHORTCUTS else None
 
 
