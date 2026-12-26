@@ -91,6 +91,18 @@ class TodoManagerTests(unittest.TestCase):
             ["сделать видео", "сделать видео", "сделать видео", "подготовить релиз"],
         )
 
+    def test_open_list_after_jarvis_wake_word_variants(self):
+        phrases = (
+            "Эй, Жарвис, список задач",
+            "Эй, Джарвис, список задач",
+            "Hey Jarvis, список задач",
+            "Жарвис, список задач",
+        )
+        for phrase in phrases:
+            handled, _, should_open = self.manager.handle_voice(phrase)
+            self.assertTrue(handled, phrase)
+            self.assertTrue(should_open, phrase)
+
     def test_open_list_phrase_variants(self):
         for phrase in ("Открой To-Do", "Покажи список задач", "Добавь список задач"):
             handled, _, should_open = self.manager.handle_voice(phrase)
