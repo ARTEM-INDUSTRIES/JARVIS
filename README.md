@@ -31,6 +31,7 @@ The project currently targets **Linux x86_64**, **Windows x64**, and **Android A
 - **Voice interaction** — speech recognition, LLM-generated answers, and spoken responses.
 - **General questions** — ask questions and receive answers from the configured language model.
 - **Web search** — search the web and open public pages through the assistant's tools.
+- **Voice website shortcuts** — say “Hey JARVIS, open YouTube” or “open music” to launch YouTube or YouTube Music in a new browser tab. Linux and Windows are supported; shortcuts use a fixed site allowlist.
 - **File operations** — list, search, read, write, and edit files in the permitted workspace/project locations.
 - **Computer tools** — run supported commands and interact with services or package managers on supported desktop platforms, subject to platform capabilities and permissions.
 - **Desktop controls** — manage the assistant and microphone listening from the application interface.
