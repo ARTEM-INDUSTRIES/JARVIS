@@ -192,7 +192,7 @@ class TodoManager:
         # only for intent matching so names such as "CS" and "JARVIS" survive.
         raw_text = str(phrase).strip()
         raw_text = re.sub(
-            r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис|жарвис)[,:\s—-]+",
+            r"^(?:(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис|жарвис)[,:\s—-]+)+",
             "", raw_text, flags=re.IGNORECASE,
         )
         text = self._normalize(raw_text)
