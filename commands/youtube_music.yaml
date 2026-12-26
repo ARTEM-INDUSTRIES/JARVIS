@@ -1,0 +1,8 @@
+name: youtube_music
+type: web
+triggers:
+  - открой музыку
+  - открой youtube music
+  - открой ютуб музыку
+  - включи youtube music
+url: https://music.youtube.com/

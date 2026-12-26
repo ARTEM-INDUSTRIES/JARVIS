@@ -6,13 +6,17 @@ import random
 import subprocess
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 from rapidfuzz import fuzz
 
+from platform_adapter import PlatformAdapter
+
 log = logging.getLogger("buddy.commands")
-_ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show"}
+_ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show", "web"}
 _FUZZY_TYPES = {"voice", "show"}
+_PLATFORM = PlatformAdapter()
 _FUZZY_THRESHOLD = 88
 _FUZZY_AMBIGUITY_MARGIN = 3
 
@@ -44,7 +48,7 @@ class CommandManager:
                 kind = str(data.get("type", "")).strip().lower()
                 triggers = data.get("triggers")
                 if not name or kind not in _ALLOWED_TYPES:
-                    raise ValueError("нужны непустое name и type из voice/terminate/shutdown/job/show")
+                    raise ValueError("нужны непустое name и type из voice/terminate/shutdown/job/show/web")
                 if not isinstance(triggers, list) or not triggers:
                     raise ValueError("triggers должен быть непустым массивом")
                 if any(not isinstance(item, str) or not item.strip() for item in triggers):
@@ -64,6 +68,20 @@ class CommandManager:
                     ):
                         raise ValueError("для job поле command должно быть массивом аргументов процесса")
                     data["command"] = [str(part) for part in command]
+                elif kind == "web":
+                    url = data.get("url")
+                    if not isinstance(url, str) or not url.strip():
+                        raise ValueError("для web поле url обязательно и должно быть непустой строкой")
+                    parsed_url = urlsplit(url.strip())
+                    if (
+                        parsed_url.scheme.lower() not in {"http", "https"}
+                        or not parsed_url.hostname
+                        or parsed_url.username is not None
+                        or parsed_url.password is not None
+                        or any(ord(char) < 32 or char.isspace() for char in url)
+                    ):
+                        raise ValueError("для web поле url должно быть корректным HTTP(S)-адресом без логина и пароля")
+                    data["url"] = url.strip()
                 elif kind == "show":
                     steps = data.get("steps")
                     allowed_steps = {"weather", "news", "closing"}
@@ -203,6 +221,11 @@ class CommandManager:
                 should_shutdown = True
             elif kind == "show":
                 return {"response": "", "shutdown": False, "show": command}
+            elif kind == "web":
+                if not _PLATFORM.open_browser_tab(command["url"]):
+                    response = "Не удалось открыть браузер. Проверь браузер по умолчанию в настройках системы."
+                else:
+                    response = f"Открываю страницу: {command['url']}"
         except Exception as exc:
             log.exception("Ошибка команды %s", command["name"])
             response = f"Не удалось выполнить команду «{command['name']}»: {exc}"

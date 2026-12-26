@@ -1,0 +1,8 @@
+name: youtube
+type: web
+triggers:
+  - открой youtube
+  - открой ютуб
+  - запусти youtube
+  - открой ютьюб
+url: https://www.youtube.com/

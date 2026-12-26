@@ -11,7 +11,9 @@ import platform as _platform
 import re
 import shutil
 import sys
+import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 class UnsupportedPlatformError(RuntimeError):
@@ -127,6 +129,23 @@ class PlatformAdapter:
                 "пакетов требуют отдельного подтверждения."
             )
         return "Текущая платформа не поддерживается системными инструментами Jarvis."
+
+    def open_browser_tab(self, url: str) -> bool:
+        """Open a validated HTTP(S) URL in the default desktop browser."""
+        if self.system not in {"linux", "windows"}:
+            raise UnsupportedPlatformError(
+                f"Открытие браузера не поддерживается на платформе {self.system}."
+            )
+        parsed = urlsplit(str(url or "").strip())
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or any(ord(char) < 32 or char.isspace() for char in str(url))
+        ):
+            raise ValueError("Разрешены только корректные HTTP(S)-адреса без логина и пароля.")
+        return bool(webbrowser.open_new_tab(parsed.geturl()))
 
     def normalize_command(self, command: str) -> str:
         """Translate common directory/file aliases to the native shell."""
