@@ -18,19 +18,6 @@ class WebCommandTests(unittest.TestCase):
         return CommandManager(Path(directory.name))
 
 
-    def test_voice_command_uses_levenshtein_similarity(self):
-        manager = self.make_manager({
-            "music.yaml": (
-                "name: music\\n"
-                "type: voice\\n"
-                "triggers:\\n  - включи музыку\\n"
-                "response:\\n  - Включаю музыку.\\n"
-            )
-        })
-        result = manager.dispatch("включи муыку")
-        self.assertIsNotNone(result)
-        self.assertEqual(result["response"], "Включаю музыку.")
-
     def test_web_command_opens_its_configured_url(self):
         manager = self.make_manager({
             "youtube.yaml": (

@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
-from rapidfuzz.distance import Levenshtein
+from rapidfuzz import fuzz
 
 from platform_adapter import PlatformAdapter
 
@@ -113,7 +113,7 @@ class CommandManager:
         for size in window_sizes:
             for start in range(len(phrase_words) - size + 1):
                 candidate = " ".join(phrase_words[start:start + size])
-                best_score = max(best_score, Levenshtein.normalized_similarity(trigger, candidate) * 100)
+                best_score = max(best_score, fuzz.ratio(trigger, candidate))
         return best_score
 
     def _match(self, text: str):
