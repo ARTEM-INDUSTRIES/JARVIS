@@ -15,9 +15,9 @@ from platform_adapter import PlatformAdapter
 
 log = logging.getLogger("buddy.commands")
 _ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show", "web"}
-_FUZZY_TYPES = {"voice", "show"}
+_FUZZY_THRESHOLDS = {"voice": 88, "show": 88, "web": 85}
+_EXACT_ONLY_TYPES = {"terminate", "shutdown", "job"}
 _PLATFORM = PlatformAdapter()
-_FUZZY_THRESHOLD = 88
 _FUZZY_AMBIGUITY_MARGIN = 3
 
 
@@ -121,23 +121,23 @@ class CommandManager:
         if not phrase:
             return None
 
-        # Exact substring matching remains authoritative for every command type,
-        # including potentially destructive job/shutdown/terminate commands.
+        # Exact matching is checked first for every command type.
         for command in self.commands:
             for trigger in command["triggers"]:
                 if trigger and trigger in phrase:
                     return command
 
-        # Fuzzy matching is intentionally limited to non-destructive responses
-        # and briefings. It must never start jobs or stop/close the assistant.
+        # Fuzzy matching is enabled only for non-destructive command types.
+        # Jobs and shutdown/terminate actions always require an exact trigger.
         best_by_command = {}
         for command in self.commands:
-            if command["type"] not in _FUZZY_TYPES:
+            threshold = _FUZZY_THRESHOLDS.get(command["type"])
+            if threshold is None or command["type"] in _EXACT_ONLY_TYPES:
                 continue
             for trigger in command["triggers"]:
                 score = self._fuzzy_score(trigger, phrase)
                 key = id(command)
-                if score >= _FUZZY_THRESHOLD and (
+                if score >= threshold and (
                     key not in best_by_command or score > best_by_command[key][0]
                 ):
                     best_by_command[key] = (score, command)
@@ -156,10 +156,11 @@ class CommandManager:
                 )
                 return None
         log.info(
-            "Fuzzy command match: %s (score %.1f, threshold %d)",
+            "Fuzzy command match: %s (type %s, score %.1f, threshold %d)",
             best_command["name"],
+            best_command["type"],
             best_score,
-            _FUZZY_THRESHOLD,
+            _FUZZY_THRESHOLDS[best_command["type"]],
         )
         return best_command
 
