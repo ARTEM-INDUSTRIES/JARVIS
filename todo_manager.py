@@ -191,7 +191,10 @@ class TodoManager:
         # Keep a display-preserving copy for task titles; use case-folded text
         # only for intent matching so names such as "CS" and "JARVIS" survive.
         raw_text = str(phrase).strip()
-        raw_text = re.sub(r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис)[, ]+", "", raw_text, flags=re.IGNORECASE)
+        raw_text = re.sub(
+            r"^(?:(?:hey|эй)[, ]+)?(?:jarvis|джарвис|жарвис)[,:\s—-]+",
+            "", raw_text, flags=re.IGNORECASE,
+        )
         text = self._normalize(raw_text)
         if not text:
             return False, "", False
