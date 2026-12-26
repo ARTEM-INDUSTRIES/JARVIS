@@ -91,6 +91,7 @@ TOOLS = [
     schema("web_search", "Искать сайты и информацию в интернете.", {"query": {"type": "string"}}, ["query"]),
     schema("youtube_search", "Искать видео на YouTube и возвращать названия, каналы, длительность и ссылки.", {"query": {"type": "string"}}, ["query"]),
     schema("web_open", "Открыть публичную веб-страницу и извлечь её текст.", {"url": {"type": "string"}}, ["url"]),
+    schema("open_website", "Открыть разрешённый сайт в новой вкладке браузера. Поддерживаются YouTube, YouTube Music, Google, Gmail, Spotify, Яндекс Музыка и VK. Не используй для веб-поиска или произвольных URL.", {"site": {"type": "string"}}, ["site"]),
     schema("service_control", "Посмотреть состояние или управлять службами текущей ОС. Linux: пользовательские systemd services. Windows: Windows Services. На Android недоступно.", {"action": {"type": "string", "enum": ["status", "is-active", "start", "stop", "restart", "enable", "disable"]}, "service": {"type": "string"}}, ["action", "service"]),
     schema("package_manager", "Искать, устанавливать или удалять пакеты через нативный менеджер ОС: pacman/apt/dnf/zypper на Linux, winget на Windows. На Android недоступно.", {"action": {"type": "string", "enum": ["query", "install", "remove"]}, "packages": {"type": "array", "items": {"type": "string"}}}, ["action", "packages"]),
     schema("integrations_status", "Показать настроенные интеграции без раскрытия секретов.", {}, []),
@@ -105,6 +106,44 @@ TOOLS = [
     schema("gmail_send", "Отправить письмо через Gmail API. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "recipient", "subject", "body"]),
     schema("email_send", "Отправить письмо через SMTP SSL. Всегда запроси явное подтверждение перед отправкой.", {"account": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "username": {"type": "string"}, "recipient": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}, ["account", "host", "port", "username", "recipient", "subject", "body"]),
 ]
+
+
+WEBSITE_SHORTCUTS = {
+    "youtube": ("YouTube", "https://www.youtube.com/"),
+    "ютуб": ("YouTube", "https://www.youtube.com/"),
+    "ютьюб": ("YouTube", "https://www.youtube.com/"),
+    "youtube music": ("YouTube Music", "https://music.youtube.com/"),
+    "ютуб музыка": ("YouTube Music", "https://music.youtube.com/"),
+    "музыка": ("YouTube Music", "https://music.youtube.com/"),
+    "google": ("Google", "https://www.google.com/"),
+    "гугл": ("Google", "https://www.google.com/"),
+    "gmail": ("Gmail", "https://mail.google.com/"),
+    "почта": ("Gmail", "https://mail.google.com/"),
+    "spotify": ("Spotify", "https://open.spotify.com/"),
+    "спотифай": ("Spotify", "https://open.spotify.com/"),
+    "яндекс музыка": ("Яндекс Музыка", "https://music.yandex.ru/"),
+    "yandex music": ("Яндекс Музыка", "https://music.yandex.ru/"),
+    "вк": ("VK", "https://vk.com/"),
+    "vk": ("VK", "https://vk.com/"),
+}
+
+
+def resolve_website_shortcut(site):
+    """Resolve spoken site names to a fixed, trusted URL; arbitrary URLs are rejected."""
+    key = re.sub(r"\s+", " ", str(site or "").strip().casefold())
+    if key not in WEBSITE_SHORTCUTS:
+        available = ", ".join(sorted({item[0] for item in WEBSITE_SHORTCUTS.values()}))
+        raise ValueError(f"Сайт «{site}» не входит в список быстрых команд. Доступно: {available}.")
+    return WEBSITE_SHORTCUTS[key]
+
+
+def open_website(args, workspace):
+    if PLATFORM.system == "android":
+        return "Открытие вкладок браузера из JARVIS пока поддерживается только на Linux и Windows."
+    site_name, url = resolve_website_shortcut(args.get("site"))
+    if not PLATFORM.open_browser_tab(url):
+        return "Не удалось открыть браузер. Проверь, что в системе установлен браузер по умолчанию."
+    return f"Открываю {site_name} в новой вкладке браузера."
 
 
 def platform_info(args=None, workspace=None):
@@ -555,6 +594,8 @@ def execute(name, args, workspace):
             return youtube_search(args, workspace)
         if name == "web_open":
             return web_open(args, workspace)
+        if name == "open_website":
+            return open_website(args, workspace)
         if name in {"bash", "run_command"}:
             command = str(args.get("command", "")).strip()
             if not command:
