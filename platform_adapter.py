@@ -11,6 +11,7 @@ import platform as _platform
 import re
 import shutil
 import sys
+import webbrowser
 from pathlib import Path
 
 
@@ -127,6 +128,14 @@ class PlatformAdapter:
                 "пакетов требуют отдельного подтверждения."
             )
         return "Текущая платформа не поддерживается системными инструментами Jarvis."
+
+    def open_browser_tab(self, url: str) -> bool:
+        """Open a fixed, prevalidated public URL in the default desktop browser."""
+        if self.system not in {"linux", "windows"}:
+            raise UnsupportedPlatformError(
+                f"Открытие браузера не поддерживается на платформе {self.system}."
+            )
+        return bool(webbrowser.open_new_tab(url))
 
     def normalize_command(self, command: str) -> str:
         """Translate common directory/file aliases to the native shell."""
