@@ -17,7 +17,6 @@ class WebCommandTests(unittest.TestCase):
             (commands / filename).write_text(content, encoding="utf-8")
         return CommandManager(Path(directory.name))
 
-
     def test_web_command_opens_its_configured_url(self):
         manager = self.make_manager({
             "youtube.yaml": (
@@ -29,6 +28,21 @@ class WebCommandTests(unittest.TestCase):
         })
         with patch("command_manager._PLATFORM.open_browser_tab", return_value=True) as open_tab:
             result = manager.dispatch("Джарвис, открой ютуб")
+        self.assertIn("Открываю страницу", result["response"])
+        open_tab.assert_called_once_with("https://www.youtube.com/")
+
+    def test_web_command_matches_small_transcription_error(self):
+        manager = self.make_manager({
+            "youtube.yaml": (
+                "name: youtube\n"
+                "type: web\n"
+                "triggers:\n  - открой ютуб\n"
+                "url: https://www.youtube.com/\n"
+            )
+        })
+        with patch("command_manager._PLATFORM.open_browser_tab", return_value=True) as open_tab:
+            result = manager.dispatch("открой ютуb")
+        self.assertIsNotNone(result)
         self.assertIn("Открываю страницу", result["response"])
         open_tab.assert_called_once_with("https://www.youtube.com/")
 
@@ -52,17 +66,6 @@ class WebCommandTests(unittest.TestCase):
             )
         })
         self.assertEqual(manager.commands, [])
-
-    def test_web_command_does_not_fuzzy_match(self):
-        manager = self.make_manager({
-            "youtube.yaml": (
-                "name: youtube\n"
-                "type: web\n"
-                "triggers:\n  - открой ютуб\n"
-                "url: https://www.youtube.com/\n"
-            )
-        })
-        self.assertIsNone(manager.dispatch("открой ютуb"))
 
     def test_platform_adapter_rejects_non_http_url(self):
         adapter = PlatformAdapter("linux")

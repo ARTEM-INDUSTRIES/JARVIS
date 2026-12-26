@@ -214,6 +214,8 @@ url: https://music.youtube.com/
 ```
 
 Add or edit a YAML file, then reload/restart JARVIS so it loads the command. The URL is taken from the YAML file; JARVIS does not guess or search for a destination. Browser launching is supported on Linux and Windows. Android reports that desktop browser launching is unavailable.
+
+Command matching uses RapidFuzz similarity scores over nearby word windows. The initial thresholds are 88% for `voice` and `show`, and 85% for `web`. If two different commands score within 3 points of each other, JARVIS leaves the phrase unmatched instead of guessing. The `job`, `terminate`, and `shutdown` types require an exact trigger match so a transcription error cannot unexpectedly start a process or stop the assistant.
 ### Weather and Morning Show
 
 Configure the OpenWeatherMap API key, city, and temperature units in the JARVIS settings interface. The API key is stored in a per-user local secrets file outside the repository; the city and units are synchronized with `config.yaml`. Add RSS/Atom feed URLs to `news.sources` in `config.yaml` to include headlines in the Morning Show. The sample command is `commands/morning_show.yaml`; say “включи утреннее шоу” to run it. Fahrenheit (`imperial`) is the default; choose Celsius (`metric`) in settings if preferred. The settings indicator confirms only that the key was saved locally; it does not verify that OpenWeatherMap has activated or accepted it. The first weather request checks the key and reports a specific safe error (for example, rejected key, city not found, rate limit, or connection timeout). A newly created key may take time to become active.
