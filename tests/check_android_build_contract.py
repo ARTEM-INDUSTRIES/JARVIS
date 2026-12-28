@@ -8,6 +8,9 @@ workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
 required_script = [
     'EXPECTED_PYSIDE="6.12.1"',
+    '--ignore-installed "PySide6==$EXPECTED_PYSIDE"',
+    'command -v pyside6-android-deploy',
+    'sources/pyside-tools/requirements-android.txt',
     'JARVIS_ANDROID_REEXEC_FROM_VENV',
     "sys._base_executable",
     "PIP_BREAK_SYSTEM_PACKAGES",
