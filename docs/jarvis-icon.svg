@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">JARVIS</title>
+  <desc id="desc">JARVIS brand mark: three cyan wave lines inside a rounded dark teal square.</desc>
+
+  <!-- Rounded-square brand tile -->
+  <rect x="34" y="34" width="444" height="444" rx="112"
+        fill="#102C3D" stroke="#28647D" stroke-width="12"/>
+
+  <!-- Three-wave mark, matching the ≋ symbol used in the QML headers -->
+  <g fill="none" stroke="#8AF1FF" stroke-width="25"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M170 181 C194 151 218 151 242 181 S290 211 314 181 S362 151 386 181"/>
+    <path d="M170 256 C194 226 218 226 242 256 S290 286 314 256 S362 226 386 256"/>
+    <path d="M170 331 C194 301 218 301 242 331 S290 361 314 331 S362 301 386 331"/>
+  </g>
+</svg>
