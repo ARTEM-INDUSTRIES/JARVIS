@@ -67,11 +67,11 @@ PYSIDE_VERSION="$("$PY" -c 'from importlib.metadata import version; print(versio
 PYSIDE_VERSION="$("$PY" -c 'from importlib.metadata import version; print(version("PySide6"))')"
 [[ "$PYSIDE_VERSION" == "$EXPECTED_PYSIDE" ]] || fail "Expected host PySide6 $EXPECTED_PYSIDE; found ${PYSIDE_VERSION:-not installed}."
 
-# PySide6 deploy has an additional upstream requirements file.
-PYSIDE_PACKAGE_DIR="$("$PY" -c 'import PySide6; from pathlib import Path; print(Path(next(iter(PySide6.__path__))))')"
-PYSIDE_DEPLOY_REQUIREMENTS="$PYSIDE_PACKAGE_DIR/scripts/requirements-android.txt"
-[[ -f "$PYSIDE_DEPLOY_REQUIREMENTS" ]] || fail "PySide6 Android deploy requirements not found: $PYSIDE_DEPLOY_REQUIREMENTS"
-"$PY" -m pip install --user --disable-pip-version-check -r "$PYSIDE_DEPLOY_REQUIREMENTS"
+# Arch's system PySide6 package can satisfy the version check without
+# installing the Qt for Python console scripts into ~/.local/bin. Force the
+# official PyPI wheel into the user site so pyside6-android-deploy is present.
+"$PY" -m pip install --user --disable-pip-version-check --ignore-installed "PySide6==$EXPECTED_PYSIDE"
+hash -r
 
 DEPLOY="$(command -v pyside6-android-deploy || true)"
 [[ -n "$DEPLOY" && -x "$DEPLOY" ]] || fail "pyside6-android-deploy is missing from PATH. Install PySide6==$EXPECTED_PYSIDE with --user."
@@ -138,6 +138,9 @@ if [[ ! -d "$SETUP/.git" ]]; then
   mkdir -p "$(dirname "$SETUP")"
   git clone --depth 1 --branch 6.12 https://code.qt.io/pyside/pyside-setup.git "$SETUP"
 fi
+ANDROID_REQUIREMENTS="$SETUP/sources/pyside-tools/requirements-android.txt"
+[[ -f "$ANDROID_REQUIREMENTS" ]] || fail "Qt for Python Android requirements file not found: $ANDROID_REQUIREMENTS"
+"$PY" -m pip install --user --disable-pip-version-check -r "$ANDROID_REQUIREMENTS"
 [[ -x "$SETUP_VENV/bin/python" ]] || "$PY" -m venv "$SETUP_VENV"
 "$SETUP_VENV/bin/python" -m pip install --disable-pip-version-check --upgrade pip
 "$SETUP_VENV/bin/python" -m pip install --disable-pip-version-check \
