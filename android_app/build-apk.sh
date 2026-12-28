@@ -69,6 +69,12 @@ if [[ "$PYSIDE_VERSION" != "$EXPECTED_PYSIDE" ]]; then
 fi
 [[ "$PYSIDE_VERSION" == "$EXPECTED_PYSIDE" ]] || fail "Expected host PySide6 $EXPECTED_PYSIDE; found ${PYSIDE_VERSION:-not installed}."
 
+# Arch's system PySide6 package can satisfy the version check while omitting
+# Qt for Python's console scripts. Force the official wheel into the user site
+# so pyside6-android-deploy is installed under ~/.local/bin.
+"$PY" -m pip install --user --disable-pip-version-check --ignore-installed "PySide6==$EXPECTED_PYSIDE"
+hash -r
+
 DEPLOY="$(command -v pyside6-android-deploy || true)"
 [[ -n "$DEPLOY" && -x "$DEPLOY" ]] || fail "pyside6-android-deploy is missing from PATH. Install PySide6==$EXPECTED_PYSIDE with --user."
 
