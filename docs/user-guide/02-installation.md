@@ -1,79 +1,79 @@
-# Установка JARVIS
+# Installing JARVIS
 
-Здесь описаны требования и установка настольной версии JARVIS из официального репозитория.
+This guide describes the requirements and installation process for the desktop version of JARVIS from the official repository.
 
-> JARVIS находится в активной разработке. Установочные скрипты загружают и запускают код проекта. Используйте только официальный репозиторий: https://github.com/ARTEM-INDUSTRIES/JARVIS
+> JARVIS is under active development. Installation scripts download and execute project code. Use the official repository only: https://github.com/ARTEM-INDUSTRIES/JARVIS
 
-## Поддерживаемые платформы
+## Supported Platforms
 
-Целевые платформы проекта: Linux x86_64, Windows x64 и Android ARM64. Эта инструкция относится к настольной установке. Android собирается отдельно и устанавливается из APK.
+The project targets Linux x86_64, Windows x64, and Android ARM64. This guide covers desktop installation. Android is built separately and installed from an APK.
 
-## Требования
+## Requirements
 
-- 64-разрядная поддерживаемая ОС;
-- интернет для загрузки исходников, зависимостей и голосовых моделей;
-- микрофон и аудиовыход для голосового взаимодействия;
-- Ollama и совместимая языковая модель (устанавливаются отдельно).
+- a supported 64-bit operating system;
+- an internet connection to download source code, dependencies, and voice models;
+- a microphone and audio output device for voice interaction;
+- Ollama and a compatible language model (installed separately).
 
-Версии Python:
-- Linux: Python 3.11 или новее;
-- Windows: установщик install.ps1 рассчитан на 64-разрядный Python 3.11.
+Python versions:
+- Linux: Python 3.11 or newer;
+- Windows: the \`install.ps1\` installer targets 64-bit Python 3.11.
 
-Если в системе несколько версий Python, проверьте, какую версию вызывает команда запуска. Не заменяйте системный Python: установите нужную версию рядом с ним.
+If multiple Python versions are installed, check which interpreter your launch command uses. Do not replace the system Python; install the required version alongside it.
 
 ## Linux
 
-В терминале выполните:
+Run the following command in a terminal:
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.sh | bash
 ~~~
 
-По умолчанию проект устанавливается в ~/Jarvis. Установщик скачивает архив исходников, сохраняет существующий config.yaml, запускает setup.sh, устанавливает Python-зависимости, загружает модели обнаружения ключевой фразы и голоса Piper, затем создаёт ярлык приложения.
+By default, the project is installed to \`~/Jarvis\`. The installer downloads the source archive, preserves an existing \`config.yaml\`, runs \`setup.sh\`, installs Python dependencies, downloads wake-word and Piper voice models, and creates an application launcher.
 
-На Linux установщик может использовать sudo для установки PortAudio через pacman, apt-get или dnf. Если используется другой пакетный менеджер, установите PortAudio самостоятельно.
+On Linux, the installer may use \`sudo\` to install PortAudio through \`pacman\`, \`apt-get\`, or \`dnf\`. If your system uses another package manager, install PortAudio manually.
 
-Запуск после установки:
+Start JARVIS after installation:
 
 ~~~bash
 ~/Jarvis/run.sh
 ~~~
 
-Чтобы выбрать другой каталог, задайте JARVIS_HOME. Например, если install.sh уже скачан в текущий каталог:
+To choose another installation directory, set \`JARVIS_HOME\`. For example, if you have already downloaded \`install.sh\` into the current directory:
 
 ~~~bash
 JARVIS_HOME="$HOME/Applications/Jarvis" bash install.sh
 ~~~
 
-Установщик управляет содержимым каталога установки. Не указывайте каталог с несвязанными важными файлами.
+The installer manages the contents of the installation directory. Do not point it at a directory containing unrelated files you need to keep.
 
 ## Windows
 
-Откройте PowerShell и выполните:
+Open PowerShell and run:
 
 ~~~powershell
 irm https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1 | iex
 ~~~
 
-Установщик рассчитан на Windows x64 и Python 3.11 x64. Если нужный Python не найден, установите его и повторите установку.
+The installer targets Windows x64 and Python 3.11 x64. If the required Python version is not found, install it and run the installer again.
 
-Каталог установки по умолчанию:
+The default installation directory is:
 
 ~~~text
 %LOCALAPPDATA%\Jarvis
 ~~~
 
-Запуск:
+Launch JARVIS with:
 
 ~~~powershell
 & "$env:LOCALAPPDATA\Jarvis\run.ps1"
 ~~~
 
-Не перемещайте отдельные файлы из каталога установки: приложение использует комплект зависимостей и ресурсов.
+Do not move individual files out of the installation directory. The application relies on the dependencies and resources prepared by the installer.
 
-## Установка из исходного кода
+## Installing from Source
 
-Этот вариант предназначен для разработчиков и тех, кто хочет запускать рабочую копию репозитория.
+This option is intended for developers and users who want to run a working copy of the repository.
 
 ### Linux
 
@@ -99,38 +99,38 @@ python -m pip install -r desktop-build-requirements.txt
 python jarvis_ui.py
 ~~~
 
-Если PowerShell блокирует активацию окружения, можно вызвать его интерпретатор напрямую:
+If PowerShell blocks virtual-environment activation, you can invoke its Python interpreter directly:
 
 ~~~powershell
 .\.venv\Scripts\python.exe -m pip install -r desktop-build-requirements.txt
 .\.venv\Scripts\python.exe jarvis_ui.py
 ~~~
 
-## Ollama и языковая модель
+## Ollama and the Language Model
 
-Установщик JARVIS не устанавливает Ollama и не загружает языковую модель. Установите Ollama с официального сайта https://ollama.com, затем загрузите рекомендуемую модель:
+The JARVIS installer does not install Ollama or download a language model. Install Ollama from its official website, https://ollama.com, and then download the recommended model:
 
 ~~~bash
 ollama pull qwen3:8b
 ~~~
 
-Можно выбрать другую модель, но для полноценной работы инструментов она должна поддерживать вызов функций через Ollama.
+You can choose another model, but full tool functionality requires a model that supports function calling through Ollama.
 
-## Что делает setup.sh
+## What setup.sh Does
 
-Linux-скрипт настройки создаёт виртуальное окружение .venv, устанавливает зависимости из requirements.txt, устанавливает openwakeword, загружает модели ключевой фразы и русскую/английскую голосовые модели Piper, проверяет аудиоустройства и наличие Ollama.
+The Linux setup script creates the \`.venv\` virtual environment, installs dependencies from \`requirements.txt\`, installs \`openwakeword\`, downloads wake-word models and Russian/English Piper voice models, checks audio devices, and checks whether Ollama is available.
 
-## Перед обновлением
+## Before Updating
 
-1. Закройте JARVIS.
-2. Сделайте резервную копию пользовательских данных и конфигурации.
-3. Прочитайте заметки к версии.
-4. Не удаляйте рабочее пространство JARVIS и хранилище ключей, если не понимаете их назначение.
+1. Close JARVIS.
+2. Back up your user data and configuration.
+3. Read the release notes for the version you are installing.
+4. Do not delete the JARVIS workspace or key storage unless you understand what they contain.
 
-Установщики сохраняют существующий config.yaml, но не считайте каталог приложения единственным местом хранения пользовательских данных.
+The installers preserve an existing \`config.yaml\`, but do not assume the application directory is the only location where user data is stored.
 
-## Если установка завершилась ошибкой
+## If Installation Fails
 
-Сохраните полный текст ошибки, проверьте версию Python, свободное место и доступность GitHub/серверов загрузки. На Linux отдельно проверьте PortAudio и доступ к аудиоустройствам.
+Save the complete error output. Check your Python version, available disk space, and access to GitHub and model download servers. On Linux, also check PortAudio and access to audio devices.
 
-При создании Issue приложите ОС, способ установки и полный текст ошибки. Не публикуйте API-ключи, токены, пароли и личные пути.
+When opening an issue, include your operating system, installation method, and the complete error message. Do not publish API keys, tokens, passwords, or personal file paths.
