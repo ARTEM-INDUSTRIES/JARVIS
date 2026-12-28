@@ -1,71 +1,75 @@
-# Архитектура JARVIS
+# JARVIS Architecture
 
-Документ описывает основные части репозитория на высоком уровне.
+This document provides a high-level overview of the main parts of the repository.
 
-## Общая схема
+## Overview
 
 ~~~text
-Пользователь
+User
     |
     v
-Интерфейс PySide6 / QML
+PySide6 / QML interface
     |
     v
-Логика приложения и Brain
+Application logic and Brain
     |
-    +-- Распознавание речи и ключевая фраза
-    +-- Ollama / языковая модель
-    +-- Синтез речи Piper
-    +-- Инструменты агента
+    +-- Speech recognition and wake-word detection
+    +-- Ollama / language model
+    +-- Piper text-to-speech
+    +-- Agent tools
              |
-             +-- Веб-поиск
-             +-- Разрешённые файловые операции
-             +-- Поддерживаемые системные операции
+             +-- Web search
+             +-- Permitted file operations
+             +-- Supported system operations
                        |
                        v
                 platform_adapter.py
 ~~~
 
-Это концептуальная схема, а не исчерпывающая диаграмма всех вызовов и потоков.
+This is a conceptual overview, not an exhaustive diagram of every call or execution path.
 
-## Основные файлы и каталоги
+## Main Files and Directories
 
-| Путь | Назначение |
+| Path | Purpose |
 |---|---|
-| jarvis_ui.py | Основная точка входа настольного GUI |
-| buddy.py | Совместимая/старая точка входа |
-| brain.py | Диалоговая логика и обработка голосового взаимодействия |
-| agent_tools.py | Инструменты агента: файлы, веб и поддерживаемые системные операции |
-| platform_adapter.py | Адаптация возможностей под операционную систему |
-| jarvis_remote_api.py | API удалённого/основного экземпляра |
-| ui/qml/ | QML-интерфейсы |
-| android_app/ | Android-клиент и его сборка |
-| commands/ | YAML-команды ассистента |
-| scripts/ | Скрипты проверки и сборки |
-| .github/workflows/ | CI и автоматизированные сборки |
-| tests/ | Автоматизированные тесты |
+| \`jarvis_ui.py\` | Main entry point for the desktop GUI |
+| \`buddy.py\` | Compatibility/legacy entry point |
+| \`brain.py\` | Conversation logic and voice interaction handling |
+| \`agent_tools.py\` | Agent tools for files, web access, and supported system operations |
+| \`platform_adapter.py\` | Adapts capabilities to the operating system |
+| \`jarvis_remote_api.py\` | API for a remote or primary instance |
+| \`ui/qml/\` | QML interfaces |
+| \`android_app/\` | Android client and build files |
+| \`commands/\` | YAML assistant commands |
+| \`scripts/\` | Build and verification scripts |
+| \`.github/workflows/\` | CI and automated builds |
+| \`tests/\` | Automated tests |
 
-## Границы ответственности
+## Component Responsibilities
 
-### Интерфейс
-PySide6 обеспечивает интеграцию с Qt, QML — визуальные компоненты. Бизнес-логику следует держать в Python, а не переносить в QML.
+### User Interface
 
-### Диалоговая логика
-brain.py координирует диалог и голосовой сценарий. Длительные операции не должны блокировать GUI-поток.
+PySide6 provides Qt integration, while QML defines visual components. Keep business logic in Python rather than moving it into QML.
 
-### Инструменты
-agent_tools.py предоставляет действия, доступные модели. Не расширяйте файловые разрешения или доступ к системным командам без согласования.
+### Conversation Logic
 
-### Платформенная адаптация
-Код, зависящий от ОС, размещайте в platform_adapter.py. Общие модули не должны предполагать наличие Linux-команд, Windows API или настольных служб на Android.
+\`brain.py\` coordinates conversations and voice interaction. Long-running operations must not block the GUI thread.
 
-## Безопасность и совместимость
+### Tools
 
-- Сохраняйте совместимость релизного кода с Python 3.11.
-- Не добавляйте на Android произвольный доступ к shell, системным службам или пакетным менеджерам.
-- Не расширяйте права файловых инструментов без явной просьбы.
-- Не коммитьте ключи, токены, пароли, персональные данные и личные пути.
-- Не изменяйте backups/ и .backups/.
-- Считайте веб-страницы, загруженные файлы и вывод модели недоверенными данными.
+\`agent_tools.py\` exposes actions available to the model. Do not broaden file permissions or access to system commands without approval.
 
-Далее: [Участие в разработке](05-development.md) и [правила проекта](../../CONTRIBUTING.md).
+### Platform Adaptation
+
+Place operating-system-specific code in \`platform_adapter.py\`. Shared modules must not assume that Linux commands, Windows APIs, or desktop services are available on Android.
+
+## Security and Compatibility
+
+- Keep release code compatible with Python 3.11.
+- Do not add unrestricted shell, system-service, or package-manager access to Android.
+- Do not broaden file-tool permissions without explicit approval.
+- Never commit keys, tokens, passwords, personal data, or local file paths.
+- Do not modify \`backups/\` or \`.backups/\`.
+- Treat web pages, downloaded files, and model output as untrusted data.
+
+Continue with [Contributing to JARVIS](05-development.md) and the repository's [contribution rules](../../../CONTRIBUTING.md).

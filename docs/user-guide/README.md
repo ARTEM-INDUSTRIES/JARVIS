@@ -1,19 +1,25 @@
-# Документация JARVIS
+# JARVIS Documentation
 
-Руководство разделено на материалы для пользователей и разработчиков. Оно описывает проект, установку, первый запуск и базовые правила работы с кодом.
+The JARVIS documentation is written in English and covers both users and developers.
 
-> JARVIS активно развивается. Возможности могут отличаться между версиями. Перед обновлением изучайте заметки к релизу, а перед экспериментами сохраняйте резервные копии.
+> JARVIS is under active development. Features may differ between versions. Read the release notes before updating and keep backups before experimenting.
 
-## Для пользователей
-1. [Что такое JARVIS](01-about-jarvis.md)
-2. [Установка](02-installation.md)
-3. [Первый запуск](03-first-launch.md)
-4. [Решение проблем](06-troubleshooting.md)
+## User Guide
 
-## Для разработчиков
-5. [Архитектура проекта](04-architecture.md)
-6. [Участие в разработке](05-development.md)
+1. [What Is JARVIS?](01-about-jarvis.md) — project purpose, main features, and operating principles.
+2. [Installation](02-installation.md) — system requirements and desktop installation.
+3. [First Launch](03-first-launch.md) — checking Ollama, the model, microphone, and voice output.
+4. [Troubleshooting](06-troubleshooting.md) — diagnosing common startup, audio, and local-model issues.
 
-Начните с [описания проекта](01-about-jarvis.md), затем перейдите к [установке](02-installation.md).
+## Developer Guide
 
-Документация сверяется с текущим состоянием репозитория, но при расхождении с вашей версией приложения ориентируйтесь на файлы этой версии и сообщите о проблеме через GitHub Issues.
+5. [Architecture](04-architecture.md) — the main components and repository structure.
+6. [Contributing](05-development.md) — environment setup, checks, and contribution rules.
+
+## Where to Start
+
+- New to JARVIS? Start with [What Is JARVIS?](01-about-jarvis.md).
+- Want to install it? Go to [Installation](02-installation.md).
+- Already installed it? Read [First Launch](03-first-launch.md).
+
+Documentation is maintained alongside the repository. If an instruction does not match your version, follow the files shipped with that version and report the discrepancy through GitHub Issues.

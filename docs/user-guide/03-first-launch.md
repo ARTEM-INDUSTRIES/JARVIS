@@ -1,25 +1,25 @@
-# Первый запуск JARVIS
+# First Launch
 
-Это руководство поможет проверить основные компоненты после установки.
+This guide walks you through checking the main components after installing JARVIS.
 
-## 1. Проверьте Ollama
+## 1. Check Ollama
 
-Проверьте, что Ollama установлена:
+Make sure Ollama is installed:
 
 ~~~bash
 ollama --version
 ollama list
 ~~~
 
-Если рекомендуемая модель ещё не загружена:
+If the recommended model has not been downloaded yet:
 
 ~~~bash
 ollama pull qwen3:8b
 ~~~
 
-Ollama должна быть доступна по адресу из настроек JARVIS. Значение по умолчанию — http://localhost:11434.
+Ollama must be available at the address configured in JARVIS. The default is \`http://localhost:11434\`.
 
-## 2. Запустите приложение
+## 2. Launch the Application
 
 Linux:
 
@@ -33,67 +33,69 @@ Windows PowerShell:
 & "$env:LOCALAPPDATA\Jarvis\run.ps1"
 ~~~
 
-Запуск из исходного кода:
+Running from source:
 
 ~~~bash
 python jarvis_ui.py
 ~~~
 
-При запуске из исходников предварительно активируйте виртуальное окружение.
+When running from source, activate the project's virtual environment first.
 
-## 3. Проверьте интерфейс
+## 3. Check the Interface
 
-После запуска должно открыться окно JARVIS. Если окно не появилось, проверьте сообщения в терминале, правильность каталога проекта и то, что зависимости установлены в том же виртуальном окружении, из которого запускается приложение.
+The JARVIS window should open. If it does not, check the terminal output, make sure you are running the correct project directory, and verify that dependencies are installed in the same virtual environment used to launch the application.
 
-Сообщение о загрузке QML подтверждает загрузку интерфейса, но само по себе не доказывает, что Ollama, модель, микрофон и фоновые компоненты работают.
+A message indicating that the QML interface has loaded confirms that the interface was loaded. It does not, by itself, prove that Ollama, the language model, the microphone, or background components are working.
 
-## 4. Проверьте языковую модель
+## 4. Check the Language Model
 
-Отправьте простой текстовый запрос через интерфейс, если такой способ ввода доступен в вашей сборке.
+Send a simple text prompt through the interface, if text input is available in your build.
 
-Если ответа нет:
-1. убедитесь, что Ollama запущена;
-2. проверьте наличие модели в выводе ollama list;
-3. проверьте имя модели и адрес Ollama в настройках;
-4. изучите логи приложения;
-5. попробуйте выполнить запрос напрямую:
+If there is no response:
+
+1. make sure Ollama is running;
+2. check that the model appears in the output of \`ollama list\`;
+3. verify the model name and Ollama address in JARVIS settings;
+4. inspect the application logs;
+5. try a direct request:
 
 ~~~bash
 ollama run qwen3:8b
 ~~~
 
-Для полноценной работы инструментов требуется поддержка вызова функций. Обычная генерация текста не подтверждает наличие этой возможности.
+Full tool functionality requires function-calling support. Generating ordinary text does not prove that this capability is available.
 
-## 5. Проверьте микрофон и звук
+## 5. Check the Microphone and Audio
 
-Убедитесь, что в ОС выбран рабочий микрофон, JARVIS имеет разрешение на его использование, входное и выходное аудиоустройства выбраны правильно, а голосовые модели доступны.
+Make sure the operating system has a working microphone selected, JARVIS has permission to use it, the correct input and output devices are selected, and the voice models are available.
 
-На Linux список устройств можно посмотреть так:
+On Linux, list audio devices with:
 
 ~~~bash
 python -c "import sounddevice as sd; print(sd.query_devices())"
 ~~~
 
-Если устройств нет, проверьте PortAudio, PipeWire/PulseAudio и разрешения пользовательской сессии.
+If no devices are listed, check PortAudio, PipeWire/PulseAudio, and your user-session permissions.
 
-## 6. Проверьте ключевую фразу
+## 6. Check the Wake Word
 
-Проверьте выбранный микрофон, фразу активации и порог обнаружения. Если активация не срабатывает, попробуйте произнести фразу отчётливо, проверьте уровень сигнала и убедитесь, что микрофон не занят другим приложением.
+Check the selected microphone, wake phrase, and detection threshold. If activation does not work, speak the phrase clearly, check the input level, and make sure another application is not occupying the microphone.
 
-## 7. Настройте приложение
+## 7. Configure the Application
 
-Основные параметры доступны через интерфейс. В зависимости от версии можно настроить модель и адрес Ollama, аудиоустройства, распознавание речи, голос, ключевую фразу и поведение ассистента.
+The main settings are available through the interface. Depending on the version, you may be able to configure the Ollama model and address, audio devices, speech recognition, voice, wake phrase, and assistant behavior.
 
-Приложение синхронизирует управляемые параметры с config.yaml. Не добавляйте личные ключи и секреты в репозиторий.
+The application synchronizes supported settings with \`config.yaml\`. Do not add personal keys or secrets to the repository.
 
-## 8. Начните с безопасных действий
+## 8. Start with Safe Actions
 
-Для знакомства начните с обычных вопросов и простых запросов. Перед действиями, которые изменяют данные:
-- проверьте, какой файл или ресурс будет затронут;
-- внимательно прочитайте запрашиваемое действие;
-- сохраните резервную копию важных данных;
-- не подтверждайте неизвестные системные команды.
+Begin with ordinary questions and simple requests. Before performing actions that modify data:
 
-Не запускайте JARVIS от администратора или через sudo для обычной работы.
+- check which file or resource will be affected;
+- read the requested action carefully;
+- back up important data;
+- do not approve unfamiliar system commands.
 
-Если что-то не работает, перейдите к [решению проблем](06-troubleshooting.md).
+Do not run JARVIS as an administrator or with \`sudo\` for normal use.
+
+If something does not work, continue to [Troubleshooting](06-troubleshooting.md).

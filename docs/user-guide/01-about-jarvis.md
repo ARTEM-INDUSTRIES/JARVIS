@@ -1,75 +1,82 @@
-# Что такое JARVIS
+# What Is JARVIS?
 
-**JARVIS** — персональный голосовой ИИ-ассистент с графическим интерфейсом. Проект объединяет языковую модель, распознавание речи, синтез голоса и инструменты для выполнения практических задач.
+**JARVIS** is a personal voice-enabled AI assistant with a graphical interface. The project brings together a language model, speech recognition, text-to-speech, and tools for carrying out practical tasks.
 
-Главная идея JARVIS — сделать взаимодействие с компьютером и информацией более естественным: пользователь может обратиться к ассистенту голосом или через интерфейс, задать вопрос и попросить выполнить поддерживаемое действие.
+The goal of JARVIS is to make interacting with a computer and information more natural: users can speak to the assistant or use its interface, ask questions, and request supported actions.
 
-## Зачем нужен JARVIS
+## Why JARVIS Exists
 
-JARVIS создаётся как персональный помощник для повседневных задач:
-- отвечать на вопросы и вести диалог;
-- принимать голосовые команды;
-- искать информацию в интернете;
-- помогать работать с файлами в разрешённых областях;
-- выполнять поддерживаемые системные операции на настольных платформах;
-- озвучивать ответы;
-- работать со списком задач и другими подключёнными функциями.
+JARVIS is being developed as a personal assistant for everyday tasks. It can:
+- answer questions and hold conversations;
+- accept voice commands;
+- search for information on the web;
+- work with files within permitted locations;
+- perform supported system operations on desktop platforms;
+- speak its responses;
+- work with a task list and other connected features.
 
-Набор действий зависит от операционной системы, настроек, установленных компонентов и выбранной языковой модели.
+The available actions depend on the operating system, configuration, installed components, and selected language model.
 
-## Основные возможности
+## Main Features
 
-### Голосовое взаимодействие
-Поддерживаются обнаружение ключевой фразы, распознавание речи и озвучивание ответов. Для голосового сценария нужны рабочие микрофон и аудиовыход, а также установленные голосовые модели.
+### Voice Interaction
 
-### Диалог с языковой моделью
-Для генерации ответов используется языковая модель через Ollama. Если модель поддерживает вызов инструментов, она может обращаться к доступным функциям JARVIS.
+JARVIS supports wake-word detection, speech recognition, and spoken responses. Voice interaction requires a working microphone and audio output device, as well as the necessary voice models.
 
-### Инструменты
-В зависимости от платформы ассистент может использовать веб-поиск, файловые операции и ограниченный набор системных действий. Наличие инструмента не означает, что любое действие разрешено: применяются ограничения и проверки.
+### Language Model
 
-### Интерфейс
-Настольный интерфейс построен на PySide6 и QML. Через него пользователь взаимодействует с ассистентом и управляет настройками.
+JARVIS uses a language model through Ollama to generate responses. If the selected model supports tool calling, it can request available JARVIS tools when needed.
 
-### Дополнительные функции
-В репозитории также есть или развиваются список задач, погодные данные, утренний выпуск, YAML-команды и сервисные интеграции. Конкретный набор зависит от версии проекта.
+### Tools
 
-## Как это работает
+Depending on the platform, the assistant can use web search, file operations, and a limited set of system actions. The presence of a tool does not mean every action is allowed: restrictions and checks still apply.
 
-Типичный голосовой сценарий:
-1. Микрофон получает звук.
-2. Обнаружитель ключевой фразы определяет обращение к ассистенту.
-3. Распознавание речи преобразует звук в текст.
-4. Языковая модель формирует ответ и при необходимости запрашивает инструмент.
-5. JARVIS показывает ответ и, если включён голосовой вывод, озвучивает его.
+### User Interface
 
-Это упрощённая схема: конкретная последовательность зависит от команды и настроек.
+The desktop interface is built with PySide6 and QML. Users interact with the assistant and manage available settings through this interface.
 
-## Поддерживаемые платформы
+### Additional Features
 
-| Платформа | Назначение |
+The repository also contains or is developing a task list, weather information, a morning briefing, YAML-based commands, and service integrations. The exact feature set depends on the project version.
+
+## How It Works
+
+A typical voice interaction follows this simplified flow:
+
+1. The microphone captures audio.
+2. The wake-word detector recognizes that the user is addressing the assistant.
+3. Speech recognition converts the audio into text.
+4. The language model generates a response and may request a tool when necessary.
+5. JARVIS displays the response and, if voice output is enabled, speaks it.
+
+The actual sequence may vary depending on the command and configuration.
+
+## Supported Platforms
+
+| Platform | Purpose |
 |---|---|
-| Linux x86_64 | Настольное приложение |
-| Windows x64 | Настольное приложение |
-| Android ARM64 | Мобильный клиент с ограниченными системными возможностями |
+| Linux x86_64 | Desktop application |
+| Windows x64 | Desktop application |
+| Android ARM64 | Mobile client with limited system-level capabilities |
 
-Android не предоставляет произвольный доступ к системной оболочке, настольным службам или пакетным менеджерам.
+The Android client does not provide unrestricted access to the system shell, desktop services, or package managers.
 
-## Локальная работа и интернет
+## Local Operation and Internet Access
 
-Языковая модель запускается локально через Ollama. Но это не означает, что все функции работают без интернета: веб-поиск, загрузка ресурсов и обращения к внешним API требуют сети.
+The language model runs locally through Ollama. This does not mean every feature works offline: web search, resource downloads, and requests to external APIs require an internet connection.
 
-## Безопасность
+## Security
 
-JARVIS может взаимодействовать с файлами и выполнять некоторые системные операции. Поэтому:
-- файловые инструменты ограничены разрешёнными рабочими областями;
-- доступные действия зависят от ОС;
-- системные изменения могут требовать подтверждения или прав операционной системы;
-- веб-страницы и ответы модели следует считать недоверенными данными;
-- перед экспериментами нужно делать резервные копии.
+JARVIS can interact with files and perform some system operations. Keep the following in mind:
 
-Не запускайте приложение с повышенными привилегиями без конкретной необходимости и не подтверждайте незнакомые команды только потому, что их предложила модель.
+- file tools are restricted to permitted working locations;
+- available actions depend on the operating system;
+- system changes may require confirmation or operating-system permissions;
+- web pages and model responses should be treated as untrusted data;
+- create backups before experimenting.
 
-## Следующий шаг
+Do not run the application with elevated privileges unless there is a specific reason. Do not approve unfamiliar commands just because the language model suggested them.
 
-Перейдите к [установке JARVIS](02-installation.md).
+## Next Step
+
+Continue to [Installing JARVIS](02-installation.md).

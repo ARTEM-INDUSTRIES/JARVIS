@@ -1,80 +1,80 @@
-# Решение проблем
+# Troubleshooting
 
-Здесь собраны первые шаги диагностики. Если проблема не решается, создайте GitHub Issue с описанием окружения и точным текстом ошибки.
+This guide covers the first steps for diagnosing common problems. If the issue persists, open a GitHub Issue with environment details and the exact error message.
 
-## Приложение не запускается
+## The Application Does Not Start
 
-1. Проверьте, что запускаете JARVIS из правильного каталога.
-2. Убедитесь, что виртуальное окружение создано и зависимости установлены.
-3. Проверьте, что команда запуска использует тот же Python, в который установлены зависимости.
-4. Сохраните полный traceback из терминала.
+1. Make sure you are launching JARVIS from the correct directory.
+2. Verify that the virtual environment exists and dependencies are installed.
+3. Check that the launch command uses the same Python interpreter where the dependencies were installed.
+4. Save the complete traceback from the terminal.
 
-Проверка интерпретатора:
+Check the interpreter:
 
 ~~~bash
 python --version
 python -c "import sys; print(sys.executable)"
 ~~~
 
-Проверка основных импортов:
+Check the main imports:
 
 ~~~bash
 python -c "import PySide6, sounddevice, numpy, yaml, requests"
 ~~~
 
-## Окно не появляется или QML сообщает об ошибках
+## The Window Does Not Appear or QML Reports Errors
 
-- Проверьте сообщения Qt/QML в терминале.
-- Убедитесь, что QML-файлы находятся в ui/qml/.
-- Если в логе есть ReferenceError: ... is not defined, проверьте, что контекстное свойство Python зарегистрировано под тем же именем, которое используется в QML.
-- Если Connections сообщает, что обработчик не соответствует сигналу, сравните имя обработчика с сигналом объекта, указанного в target.
+- Check Qt/QML messages in the terminal.
+- Make sure the QML files are present in \`ui/qml/\`.
+- If the log contains \`ReferenceError: ... is not defined\`, verify that the Python context property is registered under the same name used in QML.
+- If \`Connections\` reports that a handler does not match a signal, compare the handler name with the signal exposed by the object assigned to \`target\`.
 
-Сообщение о загрузке QML само по себе не подтверждает запуск всех компонентов ассистента.
+A message saying that QML has loaded does not, by itself, confirm that all assistant components have started.
 
-## Ollama или модель недоступны
+## Ollama or the Model Is Unavailable
 
-Проверьте Ollama:
+Check Ollama:
 
 ~~~bash
 ollama --version
 ollama list
 ~~~
 
-Если модели нет, загрузите её:
+If the model is missing, download it:
 
 ~~~bash
 ollama pull qwen3:8b
 ~~~
 
-Проверьте, что Ollama доступна по адресу из настроек JARVIS (по умолчанию http://localhost:11434). Альтернативная модель должна поддерживать вызов инструментов через Ollama.
+Make sure Ollama is available at the address configured in JARVIS (the default is \`http://localhost:11434\`). An alternative model must support tool calling through Ollama.
 
-## JARVIS не слышит ключевую фразу
+## JARVIS Does Not Detect the Wake Word
 
-- Проверьте выбранный микрофон и разрешение ОС.
-- Убедитесь, что микрофон не занят другим приложением.
-- Проверьте уровень входного сигнала и порог обнаружения.
-- Проверьте наличие моделей openWakeWord.
+- Check the selected microphone and operating-system permissions.
+- Make sure another application is not occupying the microphone.
+- Check the input level and detection threshold.
+- Verify that the openWakeWord models are available.
 
-На Linux список устройств можно посмотреть так:
+On Linux, list audio devices with:
 
 ~~~bash
 python -c "import sounddevice as sd; print(sd.query_devices())"
 ~~~
 
-## Нет звука при озвучивании
+## There Is No Spoken Audio
 
-Проверьте устройство вывода, системную громкость, наличие файлов Piper и сообщения об ошибках загрузки голосовой модели.
+Check the output device, system volume, availability of Piper voice files, and logs for voice-model loading errors.
 
-## Инструмент недоступен
+## A Tool Is Unavailable
 
-Доступность зависит от платформы, настроек и прав процесса. Некоторые системные инструменты намеренно недоступны Android-клиенту. Не пытайтесь обходить эти ограничения запуском приложения с повышенными привилегиями.
+Tool availability depends on the platform, configuration, and process permissions. Some system tools are intentionally unavailable to the Android client. Do not try to bypass these restrictions by running the application with elevated privileges.
 
-## Установщик завершился ошибкой
+## The Installer Fails
 
-Сохраните ОС и её версию, версию Python, команду запуска установщика, полный вывод ошибки и этап, на котором произошёл сбой.
+Record your operating system and version, Python version, installer command, complete error output, and the step where the failure occurred.
 
-Не публикуйте API-ключи, токены, пароли, содержимое файлов с секретами и персональные данные.
+Do not publish API keys, tokens, passwords, secret-file contents, or personal data.
 
-## Как сообщить об ошибке
+## Reporting a Bug
 
-Создайте Issue в https://github.com/ARTEM-INDUSTRIES/JARVIS/issues. Укажите ожидаемое и фактическое поведение, шаги воспроизведения, версию проекта и очищенный лог ошибки.
+Open an issue at https://github.com/ARTEM-INDUSTRIES/JARVIS/issues. Include the expected and actual behavior, reproduction steps, project version, and a sanitized error log.
