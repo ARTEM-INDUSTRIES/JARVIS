@@ -125,7 +125,7 @@ SHIBOKEN_WHEEL="$WHEEL_DIR/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.wh
 # MirrorBrain normally redirects download.qt.io to a nearby Qt mirror. If that
 # frontend or its selected mirror is unreachable, try independent official mirrors.
 # Override the list with space-separated HTTPS base URLs when needed.
-QT_MIRROR_BASES="${JARVIS_QT_MIRROR_BASES:-https://download.qt.io/official_releases/QtForPython https://ftp.fau.de/qtproject/official_releases/QtForPython https://ftp.icm.edu.pl/packages/qt/official_releases/QtForPython https://mirror.accum.se/mirror/qt.io/qtproject/official_releases/QtForPython}"
+QT_MIRROR_BASES="${JARVIS_QT_MIRROR_BASES:-https://ftp.fau.de/qtproject/official_releases/QtForPython https://ftp.icm.edu.pl/packages/qt/official_releases/QtForPython https://mirror.accum.se/mirror/qt.io/qtproject/official_releases/QtForPython https://mirror.sjtu.edu.cn/qt/official_releases/QtForPython https://download.qt.io/official_releases/QtForPython}"
 PYSIDE_SHA="c6bc0410f327d26508e5ed906ae73b5d0bd665824237a79e7e83eff9da20dae5"
 SHIBOKEN_SHA="4ebb902c62b73b24785f250b307130061b33af685c461a9c087f170af1c29fce"
 
@@ -145,8 +145,8 @@ fetch_verify() {
   for mirror in $QT_MIRROR_BASES; do
     url="${mirror%/}/$relative_path"
     echo "Trying $url"
-    if curl --fail --location --retry 4 --retry-connrefused --retry-delay 5 \
-      --retry-max-time 240 --connect-timeout 30 --max-time 900 \
+    if curl --fail --location --retry 1 --retry-connrefused --retry-delay 2 \
+      --retry-max-time 30 --connect-timeout 8 --max-time 900 \
       --continue-at - --output "$out.tmp" "$url"; then
       actual="$(sha256sum "$out.tmp" | awk '{print $1}')"
       if [[ "$actual" == "$expected" ]]; then
