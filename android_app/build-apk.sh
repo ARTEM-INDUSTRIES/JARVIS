@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep a complete build log automatically. The active marker is inherited by
+# the virtualenv re-exec below, so the same build gets one log stream.
+if [[ "${JARVIS_ANDROID_BUILD_LOG_ACTIVE:-0}" != "1" ]]; then
+  BUILD_LOG="${JARVIS_ANDROID_BUILD_LOG:-$HOME/.cache/jarvis/logs/android-build-$(date +%Y%m%d-%H%M%S).log}"
+  mkdir -p "$(dirname "$BUILD_LOG")"
+  export JARVIS_ANDROID_BUILD_LOG="$BUILD_LOG"
+  export JARVIS_ANDROID_BUILD_LOG_ACTIVE=1
+  exec > >(tee -a "$BUILD_LOG") 2>&1
+  echo "Android build log: $BUILD_LOG"
+fi
+
 # Arch Linux has moved its default OpenSSL package to 4.x. The python-for-android
 # HostPython recipe currently builds CPython 3.14, whose _ssl extension still
 # references legacy TLS method symbols removed by OpenSSL 4. Prefer Arch's
@@ -17,6 +28,11 @@ if [[ -f /etc/arch-release ]]; then
     exit 1
   fi
 fi
+
+echo "Android build environment:"
+printf '  PKG_CONFIG_PATH=%s\n' "${PKG_CONFIG_PATH:-<unset>}"
+printf '  CPPFLAGS=%s\n' "${CPPFLAGS:-<unset>}"
+printf '  LDFLAGS=%s\n' "${LDFLAGS:-<unset>}"
 
 # The Android deploy chain (python-for-android/Buildozer) invokes pip with
 # --user, which pip deliberately rejects inside any virtualenv. If the user
@@ -75,6 +91,7 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 command -v "$PY" >/dev/null 2>&1 || fail "Host Python not found: $PY"
 PY="$(command -v "$PY")"
 PY_VERSION="$("$PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+echo "  Host Python: $PY ($PY_VERSION)"
 PY_MAJOR="${PY_VERSION%%.*}"
 PY_MINOR="${PY_VERSION#*.}"
 [[ "$PY_MAJOR" -eq 3 && "$PY_MINOR" -ge 10 && "$PY_MINOR" -le 14 ]] || fail "Host Python 3.10–3.14 required; found $PY_VERSION."
