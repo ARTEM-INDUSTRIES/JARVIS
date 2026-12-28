@@ -3,7 +3,6 @@ title = Jarvis
 project_dir = .
 input_file = main.py
 exec_directory = .
-icon = /home/artem/.local/lib/python3.14/site-packages/PySide6/scripts/deploy_lib/pyside_icon.jpg
 
 [python]
 android_packages = buildozer,Cython
