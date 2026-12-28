@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Arch Linux has moved its default OpenSSL package to 4.x. The python-for-android
+# HostPython recipe currently builds CPython 3.14, whose _ssl extension still
+# references legacy TLS method symbols removed by OpenSSL 4. Prefer Arch's
+# parallel OpenSSL 3 compatibility package for this host-side build only.
+if [[ -f /etc/arch-release ]]; then
+  if [[ -d /usr/lib/openssl-3 && -f /usr/include/openssl-3/openssl/ssl.h ]]; then
+    export PKG_CONFIG_PATH="/usr/lib/openssl-3/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export CPPFLAGS="-I/usr/include/openssl-3 ${CPPFLAGS:-}"
+    export LDFLAGS="-L/usr/lib/openssl-3 ${LDFLAGS:-}"
+    echo "Android build: using Arch OpenSSL 3 compatibility libraries for HostPython"
+  else
+    echo "ERROR: Arch's OpenSSL 4 is incompatible with the current python-for-android HostPython 3.14 recipe." >&2
+    echo "Install the parallel OpenSSL 3 compatibility package with: sudo pacman -S --needed openssl-3" >&2
+    exit 1
+  fi
+fi
+
 # The Android deploy chain (python-for-android/Buildozer) invokes pip with
 # --user, which pip deliberately rejects inside any virtualenv. If the user
 # starts this script from .venv, transparently re-exec the build with that
