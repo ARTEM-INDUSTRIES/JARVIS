@@ -32,6 +32,9 @@ required_script = [
     "shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl",
     "c6bc0410f327d26508e5ed906ae73b5d0bd665824237a79e7e83eff9da20dae5",
     "4ebb902c62b73b24785f250b307130061b33af685c461a9c087f170af1c29fce",
+    "--retry-connrefused",
+    "JARVIS_PYSIDE_WHEEL",
+    "JARVIS_SHIBOKEN_WHEEL",
     '"$DEPLOY" --config-file',
     "--extra-modules=QuickControls2,QuickLayouts,Network",
 ]
@@ -42,12 +45,23 @@ if missing:
 spec = (ROOT / "android_app/pysidedeploy.spec").read_text(encoding="utf-8")
 if "QuickControls2" not in spec or "QuickLayouts" not in spec:
     raise SystemExit("pysidedeploy.spec must include Qt Quick Controls 2 and Qt Quick Layouts")
+if "/home/" in spec:
+    raise SystemExit("pysidedeploy.spec must not contain developer-specific absolute paths")
+
+for recipe_path, marker in [
+    (ROOT / "android_app/deployment/recipes/PySide6/__init__.py", "JARVIS_PYSIDE_WHEEL"),
+    (ROOT / "android_app/deployment/recipes/shiboken6/__init__.py", "JARVIS_SHIBOKEN_WHEEL"),
+]:
+    recipe = recipe_path.read_text(encoding="utf-8")
+    if marker not in recipe or "/home/" in recipe:
+        raise SystemExit(f"Android recipe is not portable: {recipe_path}")
 
 required_workflow = [
-    "PySide6==6.12.1",
+    "build-android-apk:",
     "bash android_app/build-apk.sh",
     "dist/android/Jarvis-Android-arm64-debug.apk",
     "actions/upload-artifact@v4",
+    "needs:\n      - build-linux-appimage\n      - build-windows-exe\n      - build-android-apk",
 ]
 missing = [item for item in required_workflow if item not in workflow]
 if missing:

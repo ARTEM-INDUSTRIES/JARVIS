@@ -3,6 +3,7 @@
 # Qt-Security score:critical reason:handling-untrusted-data
 from __future__ import annotations
 
+import os
 import shutil
 import zipfile
 from pathlib import Path
@@ -29,13 +30,15 @@ def safe_extractall(zip_ref: zipfile.ZipFile, target_path: Path) -> None:
 
 class ShibokenRecipe(PythonRecipe):
     version = '6.12.1'
-    wheel_path = '/home/artem/.cache/jarvis/android-wheels/6.12.1/aarch64/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl'
+    wheel_path = os.environ.get("JARVIS_SHIBOKEN_WHEEL", "")
 
     call_hostpython_via_targetpython = False
     install_in_hostpython = False
 
     def build_arch(self, arch):
         ''' Unzip the wheel and copy into site-packages of target'''
+        if not self.wheel_path or not Path(self.wheel_path).is_file():
+            raise RuntimeError("JARVIS_SHIBOKEN_WHEEL must point to the downloaded Android Shiboken wheel")
         info('Installing {} into site-packages'.format(self.name))
         with zipfile.ZipFile(self.wheel_path, 'r') as zip_ref:
             info('Unzip wheels and copy into {}'.format(self.ctx.get_python_install_dir(arch.arch)))

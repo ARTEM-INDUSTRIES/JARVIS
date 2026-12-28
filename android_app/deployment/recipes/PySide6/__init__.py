@@ -3,6 +3,7 @@
 # Qt-Security score:critical reason:handling-untrusted-data
 from __future__ import annotations
 
+import os
 import shutil
 import zipfile
 from pathlib import Path
@@ -28,13 +29,16 @@ def safe_extractall(zip_ref: zipfile.ZipFile, target_path: Path) -> None:
 
 class PySideRecipe(PythonRecipe):
     version = '6.12.1'
-    wheel_path = '/home/artem/.cache/jarvis/android-wheels/6.12.1/aarch64/pyside6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl'
+    wheel_path = os.environ.get("JARVIS_PYSIDE_WHEEL", "")
     depends = ["shiboken6"]
     call_hostpython_via_targetpython = False
     install_in_hostpython = False
 
     def build_arch(self, arch):
         """Unzip the wheel and copy into site-packages of target"""
+
+        if not self.wheel_path or not Path(self.wheel_path).is_file():
+            raise RuntimeError("JARVIS_PYSIDE_WHEEL must point to the downloaded Android PySide6 wheel")
 
         info("Copying libc++_shared.so from SDK to be loaded on startup")
         libcpp_path = f"{self.ctx.ndk.sysroot_lib_dir}/{arch.command_prefix}/libc++_shared.so"
