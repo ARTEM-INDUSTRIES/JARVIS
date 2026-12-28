@@ -131,7 +131,7 @@ fetch_verify() {
   if [[ ! -s "$out" ]] || [[ "$(sha256sum "$out" | awk '{print $1}')" != "$expected" ]]; then
     rm -f "$out" "$out.tmp"
     echo "Downloading $(basename "$out") ..."
-    curl --fail --location --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 900 --connect-timeout 60 --max-time 1800 --output "$out.tmp" "$url"
+    curl --fail --location --retry 8 --retry-connrefused --retry-delay 5 --retry-max-time 900 --connect-timeout 60 --max-time 1800 --output "$out.tmp" "$url"
     mv "$out.tmp" "$out"
   fi
   actual="$(sha256sum "$out" | awk '{print $1}')"
