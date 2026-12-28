@@ -1,32 +1,30 @@
-# JARVIS Documentation
+# Документация JARVIS
 
-This guide is available in two languages:
+Документация доступна на двух языках:
 
-- **English:** [English documentation](en/README.md)
-- **Русский:** [Документация на русском](README.md)
+- **Русский:** текущая версия.
+- **English:** [Read the documentation in English](en/README.md).
 
-The documentation covers the project, installation, first launch, troubleshooting, and contribution basics.
+Здесь собраны руководства для пользователей и разработчиков: от знакомства с проектом и установки до архитектуры приложения и устранения неполадок.
 
-> JARVIS is under active development. Features may differ between versions. Read the release notes before updating and keep backups before experimenting.
+> JARVIS активно развивается. Возможности могут отличаться между версиями. Перед обновлением изучайте заметки к релизу, а перед экспериментами сохраняйте резервные копии.
 
-## Russian-language guide
+## Для пользователей
 
-1. [What Is JARVIS?](01-about-jarvis.md)
-2. [Installation](02-installation.md)
-3. [First Launch](03-first-launch.md)
-4. [Troubleshooting](06-troubleshooting.md)
-5. [Architecture](04-architecture.md)
-6. [Contributing](05-development.md)
+1. [Что такое JARVIS](01-about-jarvis.md) — назначение проекта, основные возможности и принципы работы.
+2. [Установка](02-installation.md) — системные требования и установка настольной версии.
+3. [Первый запуск](03-first-launch.md) — проверка Ollama, модели, микрофона и голосового вывода.
+4. [Решение проблем](06-troubleshooting.md) — диагностика распространённых проблем запуска, аудио и локальной модели.
 
-## English-language guide
+## Для разработчиков
 
-1. [What Is JARVIS?](en/01-about-jarvis.md)
-2. [Installation](en/02-installation.md)
-3. [First Launch](en/03-first-launch.md)
-4. [Troubleshooting](en/06-troubleshooting.md)
-5. [Architecture](en/04-architecture.md)
-6. [Contributing](en/05-development.md)
+5. [Архитектура проекта](04-architecture.md) — основные компоненты и структура репозитория.
+6. [Участие в разработке](05-development.md) — подготовка окружения, проверки и правила внесения изменений.
 
-Start with [What Is JARVIS?](01-about-jarvis.md) or go directly to the [installation guide](02-installation.md).
+## С чего начать
 
-The documentation is checked against the repository, but behavior may differ in older or newer versions. If an instruction does not match your version, follow the files shipped with that version and report the discrepancy through GitHub Issues.
+- Если вы впервые открыли JARVIS, начните с раздела [Что такое JARVIS](01-about-jarvis.md).
+- Если хотите установить приложение, перейдите к [Установке](02-installation.md).
+- Если приложение уже установлено, откройте руководство [Первый запуск](03-first-launch.md).
+
+Документация сверяется с текущим состоянием репозитория, но при расхождении с вашей версией приложения ориентируйтесь на файлы этой версии и сообщите о проблеме через GitHub Issues.
