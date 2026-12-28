@@ -131,7 +131,7 @@ fetch_verify() {
   if [[ ! -s "$out" ]] || [[ "$(sha256sum "$out" | awk '{print $1}')" != "$expected" ]]; then
     rm -f "$out" "$out.tmp"
     echo "Downloading $(basename "$out") ..."
-    curl --fail --location --retry 3 --connect-timeout 20 --output "$out.tmp" "$url"
+    curl --fail --location --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 900 --connect-timeout 60 --max-time 1800 --output "$out.tmp" "$url"
     mv "$out.tmp" "$out"
   fi
   actual="$(sha256sum "$out" | awk '{print $1}')"
@@ -140,6 +140,10 @@ fetch_verify() {
 }
 fetch_verify "$BASE/pyside6/$(basename "$PYSIDE_WHEEL")" "$PYSIDE_WHEEL" "$PYSIDE_SHA"
 fetch_verify "$BASE/shiboken6/$(basename "$SHIBOKEN_WHEEL")" "$SHIBOKEN_WHEEL" "$SHIBOKEN_SHA"
+
+# Recipes receive portable wheel paths from this build process.
+export JARVIS_PYSIDE_WHEEL="$PYSIDE_WHEEL"
+export JARVIS_SHIBOKEN_WHEEL="$SHIBOKEN_WHEEL"
 
 # Qt's official helper provisions the SDK and NDK r28c into ~/.pyside6-android-deploy.
 # It is safe to rerun: previously downloaded packages are reused.
@@ -175,6 +179,10 @@ config = ConfigParser(interpolation=None)
 config.read(spec, encoding="utf-8")
 if not config.has_section("buildozer"):
     config.add_section("buildozer")
+app = config["app"]
+icon = app.get("icon", "").strip()
+if icon and not Path(icon).expanduser().is_file():
+    app.pop("icon", None)
 buildozer = config["buildozer"]
 buildozer["ndk_path"] = str(toolchain_root / "android-ndk" / "android-ndk-r28c")
 buildozer["sdk_path"] = str(toolchain_root / "android-sdk")
