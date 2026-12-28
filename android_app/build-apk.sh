@@ -224,6 +224,22 @@ PATCH_DEPLOY_PATHS
 # metadata is deterministic (package id, portrait, INTERNET permission, API levels).
 WRAPPER_DIR="$HOME/.cache/jarvis/android-build-tools"
 mkdir -p "$WRAPPER_DIR"
+
+# Qt's deploy tool starts Buildozer with "python -m buildozer". It does not
+# preserve the interpreter used to launch pyside6-android-deploy. On Arch,
+# python/python3 may resolve to a mise-managed Python 3.15 while this build
+# intentionally uses the supported host Python 3.14. Pin both command names
+# for every subprocess spawned by the deploy tool and python-for-android.
+for python_name in python python3; do
+  cat > "$WRAPPER_DIR/$python_name" <<'PYTHON_WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+exec "${JARVIS_ANDROID_HOST_PYTHON:?JARVIS_ANDROID_HOST_PYTHON is not set}" "$@"
+PYTHON_WRAPPER
+  chmod +x "$WRAPPER_DIR/$python_name"
+done
+export JARVIS_ANDROID_HOST_PYTHON="$PY"
+
 cat > "$WRAPPER_DIR/buildozer" <<'WRAPPER'
 #!/usr/bin/env bash
 set -euo pipefail
