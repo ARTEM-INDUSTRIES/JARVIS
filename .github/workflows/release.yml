@@ -90,12 +90,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git zip unzip curl autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
+      - name: Build Android APK
+        run: bash android_app/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Android-arm64-debug
+          path: dist/android/Jarvis-Android-arm64-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
   publish-release:
     name: Publish or Update GitHub Release
     runs-on: ubuntu-22.04
     needs:
       - build-linux-appimage
       - build-windows-exe
+      - build-android-apk
     if: startsWith(github.ref, 'refs/tags/v') && success()
 
     steps:
