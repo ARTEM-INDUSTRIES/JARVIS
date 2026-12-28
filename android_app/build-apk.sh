@@ -69,12 +69,6 @@ if [[ "$PYSIDE_VERSION" != "$EXPECTED_PYSIDE" ]]; then
 fi
 [[ "$PYSIDE_VERSION" == "$EXPECTED_PYSIDE" ]] || fail "Expected host PySide6 $EXPECTED_PYSIDE; found ${PYSIDE_VERSION:-not installed}."
 
-# PySide6's Android deploy command checks these host-side packages before it
-# starts provisioning/building. Install them for the host interpreter that runs it.
-ANDROID_REQUIREMENTS="$("$PY" -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
-[[ -f "$ANDROID_REQUIREMENTS" ]] || fail "PySide6 Android requirements file not found: $ANDROID_REQUIREMENTS"
-"$PY" -m pip install --user --disable-pip-version-check -r "$ANDROID_REQUIREMENTS"
-
 DEPLOY="$(command -v pyside6-android-deploy || true)"
 [[ -n "$DEPLOY" && -x "$DEPLOY" ]] || fail "pyside6-android-deploy is missing from PATH. Install PySide6==$EXPECTED_PYSIDE with --user."
 
@@ -114,8 +108,8 @@ fi
 # python-for-android deliberately installs host requirements with pip --user.
 # Run this build with the normal host interpreter, never from a virtualenv.
 "$PY" -m pip install --user --disable-pip-version-check \
-  appdirs "colorama>=0.3.3" jinja2 "sh>=2,<3.0; sys_platform!=\"win32\"" \
-  meson ninja build toml packaging setuptools "wheel~=0.43.0"
+  appdirs "colorama>=0.3.3" jinja2 pkginfo tqdm "packaging==24.1" \
+  "sh>=2,<3.0; sys_platform!=\"win32\"" meson ninja build toml setuptools "wheel~=0.43.0"
 
 # Official Qt for Python Android wheels, pinned by SHA-256.
 WHEEL_DIR="$HOME/.cache/jarvis/android-wheels/$EXPECTED_PYSIDE/$ABI"
@@ -149,6 +143,11 @@ if [[ ! -d "$SETUP/.git" ]]; then
   mkdir -p "$(dirname "$SETUP")"
   git clone --depth 1 --branch 6.12 https://code.qt.io/pyside/pyside-setup.git "$SETUP"
 fi
+# Qt 6.12 keeps Android deploy requirements in the pyside-setup source tree,
+# not in the installed PySide6 wheel. Arch Linux packages may omit this file.
+ANDROID_REQUIREMENTS="$SETUP/sources/pyside-tools/requirements-android.txt"
+[[ -f "$ANDROID_REQUIREMENTS" ]] || fail "Qt for Python Android requirements file not found: $ANDROID_REQUIREMENTS"
+"$PY" -m pip install --user --disable-pip-version-check -r "$ANDROID_REQUIREMENTS"
 [[ -x "$SETUP_VENV/bin/python" ]] || "$PY" -m venv "$SETUP_VENV"
 "$SETUP_VENV/bin/python" -m pip install --disable-pip-version-check --upgrade pip
 "$SETUP_VENV/bin/python" -m pip install --disable-pip-version-check \
