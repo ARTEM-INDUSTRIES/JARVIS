@@ -1,10 +1,10 @@
-# Участие в разработке JARVIS
+# Contributing to JARVIS
 
-Перед изменениями прочитайте корневые AGENTS.md и CONTRIBUTING.md. Они содержат обязательные правила проекта.
+Before making changes, read the root-level \`AGENTS.md\` and \`CONTRIBUTING.md\`. These files contain the project's required contribution rules.
 
-## Подготовка окружения
+## Setting Up the Environment
 
-Для Linux:
+On Linux:
 
 ~~~bash
 git clone https://github.com/ARTEM-INDUSTRIES/JARVIS.git
@@ -15,7 +15,7 @@ python -m pip install --upgrade pip
 python -m pip install -r desktop-build-requirements.txt
 ~~~
 
-Для Windows PowerShell:
+On Windows PowerShell:
 
 ~~~powershell
 git clone https://github.com/ARTEM-INDUSTRIES/JARVIS.git
@@ -26,58 +26,59 @@ python -m pip install --upgrade pip
 python -m pip install -r desktop-build-requirements.txt
 ~~~
 
-Релизный код должен оставаться совместимым с Python 3.11.
+Release code must remain compatible with Python 3.11.
 
-## Запуск
+## Running the Application
 
-Основная команда запуска настольного приложения:
+The main launch command for the desktop application is:
 
 ~~~bash
 python jarvis_ui.py
 ~~~
 
-Убедитесь, что активировано виртуальное окружение проекта.
+Make sure the project's virtual environment is active.
 
-## Проверки
+## Checks
 
-Запускайте проверки, относящиеся к изменённым файлам. Например, синтаксис Python можно проверить так:
+Run checks relevant to the files you changed. For example, check Python syntax with:
 
 ~~~bash
 python -m compileall -q .
 ~~~
 
-Для тестов используйте фактические команды, определённые в проекте и CI. Не сообщайте, что тесты пройдены, если они не запускались. Если платформа недоступна, укажите это явно.
+Use the actual test commands defined by the project and CI. Do not report tests as passing if they were not run. If a target platform is unavailable, state that explicitly.
 
-Для изменений QML проверьте загрузку интерфейса и затронутые сценарии. Для платформенно-зависимых изменений проверяйте каждую затронутую ОС, насколько это возможно.
+For QML changes, verify that the interface loads and test the affected flows. For platform-specific changes, test each affected operating system where possible.
 
-## Ветки и коммиты
+## Branches and Commits
 
-Используйте короткие названия веток с префиксом:
-- feature/ — новая функциональность;
-- fix/ — исправления;
-- improve/ — улучшения;
-- docs/ — документация;
-- refactor/ — реорганизация кода;
-- test/ — тесты;
-- ci/ — CI/CD.
+Use short branch names with one of these prefixes:
 
-Сообщения коммитов должны быть конкретными и по возможности соответствовать формату type(scope): short description. В конце сообщения добавляйте обязательный trailer из AGENTS.md.
+- \`feature/\` — new functionality;
+- \`fix/\` — bug fixes;
+- \`improve/\` — improvements;
+- \`docs/\` — documentation;
+- \`refactor/\` — code restructuring;
+- \`test/\` — tests;
+- \`ci/\` — CI/CD.
 
-## Требования к изменениям
+Commit messages should be specific and preferably follow the format \`type(scope): short description\`. Add the required trailer from \`AGENTS.md\` at the end of the commit message.
 
-- Держите pull request сфокусированным на одной задаче.
-- Не добавляйте зависимости без необходимости.
-- Обрабатывайте ожидаемые ошибки явно.
-- Не блокируйте GUI-поток длительными операциями.
-- Держите платформенный код в platform_adapter.py.
-- Не расширяйте файловые разрешения и системный доступ без согласования.
-- Не добавляйте скрытую запись микрофона, сбор данных или нераскрытые сетевые запросы.
-- Не коммитьте секреты и личные пути.
-- Не изменяйте backups/ и .backups/.
+## Change Requirements
 
-## Pull request
+- Keep each pull request focused on one task.
+- Do not add dependencies without a clear need.
+- Handle expected errors explicitly.
+- Do not block the GUI thread with long-running operations.
+- Keep platform-specific code in \`platform_adapter.py\`.
+- Do not broaden file permissions or system access without approval.
+- Do not add hidden microphone recording, data collection, or undisclosed network requests.
+- Never commit secrets or personal file paths.
+- Do not modify \`backups/\` or \`.backups/\`.
 
-Название PR должно соответствовать CONTRIBUTING.md. Описание обязательно должно содержать три раздела в установленном порядке:
+## Pull Requests
+
+Pull request titles must follow \`CONTRIBUTING.md\`. The description must contain these three sections in this exact order:
 
 ~~~markdown
 ## 1. What was added?
@@ -87,4 +88,4 @@ python -m compileall -q .
 ## 3. How was it tested?
 ~~~
 
-В разделе тестирования указывайте только реально выполненные проверки и явно перечисляйте то, что не проверялось.
+In the testing section, list only checks that were actually performed and clearly state what was not tested.
