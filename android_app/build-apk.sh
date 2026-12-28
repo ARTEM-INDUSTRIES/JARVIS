@@ -122,24 +122,51 @@ WHEEL_DIR="$HOME/.cache/jarvis/android-wheels/$EXPECTED_PYSIDE/$ABI"
 mkdir -p "$WHEEL_DIR"
 PYSIDE_WHEEL="$WHEEL_DIR/pyside6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
 SHIBOKEN_WHEEL="$WHEEL_DIR/shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl"
-BASE="https://download.qt.io/official_releases/QtForPython"
+# MirrorBrain normally redirects download.qt.io to a nearby Qt mirror. If that
+# frontend or its selected mirror is unreachable, try independent official mirrors.
+# Override the list with space-separated HTTPS base URLs when needed.
+QT_MIRROR_BASES="${JARVIS_QT_MIRROR_BASES:-https://download.qt.io/official_releases/QtForPython https://ftp.fau.de/qtproject/official_releases/QtForPython https://ftp.icm.edu.pl/packages/qt/official_releases/QtForPython https://mirror.accum.se/mirror/qt.io/qtproject/official_releases/QtForPython}"
 PYSIDE_SHA="c6bc0410f327d26508e5ed906ae73b5d0bd665824237a79e7e83eff9da20dae5"
 SHIBOKEN_SHA="4ebb902c62b73b24785f250b307130061b33af685c461a9c087f170af1c29fce"
 
 fetch_verify() {
-  local url="$1" out="$2" expected="$3" actual
-  if [[ ! -s "$out" ]] || [[ "$(sha256sum "$out" | awk '{print $1}')" != "$expected" ]]; then
-    rm -f "$out" "$out.tmp"
-    echo "Downloading $(basename "$out") ..."
-    curl --fail --location --retry 8 --retry-connrefused --retry-delay 5 --retry-max-time 900 --connect-timeout 60 --max-time 1800 --output "$out.tmp" "$url"
-    mv "$out.tmp" "$out"
+  local relative_path="$1" out="$2" expected="$3" actual mirror url downloaded=0
+  if [[ -s "$out" ]]; then
+    actual="$(sha256sum "$out" | awk '{print $1}')"
+    if [[ "$actual" == "$expected" ]]; then
+      echo "SHA-256 OK (cached): $(basename "$out")"
+      return
+    fi
+    echo "Cached $(basename "$out") has an invalid SHA-256; downloading a fresh copy." >&2
+    rm -f "$out"
   fi
-  actual="$(sha256sum "$out" | awk '{print $1}')"
-  [[ "$actual" == "$expected" ]] || fail "SHA-256 mismatch for $(basename "$out")."
+
+  echo "Downloading $(basename "$out") from Qt official mirrors ..."
+  for mirror in $QT_MIRROR_BASES; do
+    url="${mirror%/}/$relative_path"
+    echo "Trying $url"
+    if curl --fail --location --retry 4 --retry-connrefused --retry-delay 5 \
+      --retry-max-time 240 --connect-timeout 30 --max-time 900 \
+      --continue-at - --output "$out.tmp" "$url"; then
+      actual="$(sha256sum "$out.tmp" | awk '{print $1}')"
+      if [[ "$actual" == "$expected" ]]; then
+        mv "$out.tmp" "$out"
+        downloaded=1
+        break
+      fi
+      echo "Checksum mismatch from $mirror; refusing this mirror." >&2
+    else
+      echo "Download failed from $mirror; trying the next mirror." >&2
+    fi
+    # Never resume bytes from one mirror against a different mirror.
+    rm -f "$out.tmp"
+  done
+
+  [[ "$downloaded" -eq 1 ]] || fail "Could not download a verified $(basename "$out") from any Qt mirror. Set JARVIS_QT_MIRROR_BASES to reachable HTTPS mirror base URLs and retry."
   echo "SHA-256 OK: $(basename "$out")"
 }
-fetch_verify "$BASE/pyside6/$(basename "$PYSIDE_WHEEL")" "$PYSIDE_WHEEL" "$PYSIDE_SHA"
-fetch_verify "$BASE/shiboken6/$(basename "$SHIBOKEN_WHEEL")" "$SHIBOKEN_WHEEL" "$SHIBOKEN_SHA"
+fetch_verify "pyside6/$(basename "$PYSIDE_WHEEL")" "$PYSIDE_WHEEL" "$PYSIDE_SHA"
+fetch_verify "shiboken6/$(basename "$SHIBOKEN_WHEEL")" "$SHIBOKEN_WHEEL" "$SHIBOKEN_SHA"
 
 # Recipes receive portable wheel paths from this build process.
 export JARVIS_PYSIDE_WHEEL="$PYSIDE_WHEEL"
