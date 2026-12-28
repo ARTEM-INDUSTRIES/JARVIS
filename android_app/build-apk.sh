@@ -461,6 +461,41 @@ if not found:
     raise SystemExit("No QtQuickLayouts recipe found before Android deploy; refusing to build.")
 PATCH_ACTIVE_RECIPES
 
+# Buildozer currently selects the newest build-tools package advertised by
+# Google's repository, including preview releases (for example 38.0.0rc2).
+# The legacy sdkmanager bundled by the Qt deploy helper can fail to install
+# those previews. Select the newest stable build-tools release instead.
+"$PY" - <<'PATCH_STABLE_BUILD_TOOLS'
+from pathlib import Path
+import re
+import buildozer.targets.android as android
+
+source_path = Path(android.__file__)
+source = source_path.read_text(encoding="utf-8")
+pattern = re.compile(
+    r"(?m)^(?P<indent>[ \t]*)build_tools_versions\.append\(parse\(version\)\)\s*$"
+)
+replacement = (
+    "{indent}parsed_version = parse(version)\n"
+    "{indent}if not parsed_version.is_prerelease:\n"
+    "{indent}    build_tools_versions.append(parsed_version)"
+)
+updated, count = pattern.subn(
+    lambda match: replacement.format(indent=match.group("indent")),
+    source,
+)
+if count:
+    source_path.write_text(updated, encoding="utf-8")
+    print(f"Configured Buildozer to ignore preview Android build-tools: {source_path}")
+elif "if not parsed_version.is_prerelease:" in source:
+    print(f"Buildozer already ignores preview Android build-tools: {source_path}")
+else:
+    raise SystemExit(
+        "Could not safely patch Buildozer's build-tools version selection; "
+        f"expected source pattern was not found in {source_path}"
+    )
+PATCH_STABLE_BUILD_TOOLS
+
 "$PY" -m py_compile main.py android_backend.py
 "$DEPLOY" --config-file "$APP_DIR/pysidedeploy.spec" \
   --name Jarvis \
