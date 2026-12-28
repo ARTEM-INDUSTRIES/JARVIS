@@ -32,7 +32,7 @@ required_script = [
     "shiboken6-6.12.1-6.12.1-cp310-abi3-android_aarch64.whl",
     "c6bc0410f327d26508e5ed906ae73b5d0bd665824237a79e7e83eff9da20dae5",
     "4ebb902c62b73b24785f250b307130061b33af685c461a9c087f170af1c29fce",
-    "--retry-all-errors",
+    "--retry-connrefused",
     "JARVIS_PYSIDE_WHEEL",
     "JARVIS_SHIBOKEN_WHEEL",
     '"$DEPLOY" --config-file',
