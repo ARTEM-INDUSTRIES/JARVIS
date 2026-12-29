@@ -148,6 +148,40 @@ try {
     & $VenvPython -c "import sys, PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; [PiperVoice.load(p) for p in sys.argv[1:]]; print('JARVIS runtime and both Piper voices: OK')" (Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx') (Join-Path $VoiceDir 'en_US-lessac-medium.onnx')
     if ($LASTEXITCODE -ne 0) { throw 'JARVIS runtime validation failed.' }
 
+    Write-Step 'Exporting the existing JARVIS brand icon'
+    $BrandPng = Join-Path $InstallDir 'jarvis-brand.png'
+    $BrandIco = Join-Path $InstallDir 'jarvis-brand.ico'
+    $env:QT_QPA_PLATFORM = 'offscreen'
+    $env:QT_QUICK_BACKEND = 'software'
+    $env:QSG_RHI_BACKEND = 'software'
+    & $VenvPython (Join-Path $InstallDir 'export_qml_brand.py') (Join-Path $InstallDir 'ui\qml\Desktop.qml') $BrandPng
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $BrandPng -PathType Leaf)) {
+        throw 'Could not export the existing JARVIS brand mark for the Windows shortcut.'
+    }
+    Add-Type -AssemblyName System.Drawing
+    $BrandBitmap = [System.Drawing.Bitmap]::FromFile($BrandPng)
+    try {
+        $IconHandle = $BrandBitmap.GetHicon()
+        try {
+            $BrandIcon = [System.Drawing.Icon]::FromHandle($IconHandle)
+            $IconStream = [IO.File]::Open($BrandIco, [IO.FileMode]::Create)
+            try { $BrandIcon.Save($IconStream) } finally { $IconStream.Dispose(); $BrandIcon.Dispose() }
+        }
+        finally {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class JarvisIconNative {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool DestroyIcon(IntPtr hIcon);
+}
+'@ -ErrorAction SilentlyContinue
+            [JarvisIconNative]::DestroyIcon($IconHandle) | Out-Null
+        }
+    }
+    finally { $BrandBitmap.Dispose() }
+    if (!(Test-Path -LiteralPath $BrandIco -PathType Leaf)) { throw 'Could not create the JARVIS .ico file.' }
+
     Write-Step 'Creating Start menu and desktop shortcuts'
     $Shell = New-Object -ComObject WScript.Shell
     $RunScript = Join-Path $InstallDir 'run.ps1'
@@ -163,6 +197,7 @@ try {
         $Shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $RunScript + '"'
         $Shortcut.WorkingDirectory = $InstallDir
         $Shortcut.Description = 'Start JARVIS voice assistant'
+        $Shortcut.IconLocation = $BrandIco + ',0'
         $Shortcut.Save()
     }
 
