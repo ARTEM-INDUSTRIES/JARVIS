@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 import random
 import subprocess
+import os
+import sys
 import threading
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -14,7 +16,7 @@ from rapidfuzz import fuzz
 from platform_adapter import PlatformAdapter
 
 log = logging.getLogger("buddy.commands")
-_ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show", "web"}
+_ALLOWED_TYPES = {"voice", "terminate", "shutdown", "job", "show", "web", "file"}
 _FUZZY_THRESHOLDS = {"voice": 88, "show": 88, "web": 85}
 _EXACT_ONLY_TYPES = {"terminate", "shutdown", "job"}
 _PLATFORM = PlatformAdapter()
@@ -39,7 +41,7 @@ class CommandManager:
         loaded = []
         if not self.directory.exists():
             self.directory.mkdir(parents=True, exist_ok=True)
-        for path in sorted((*self.directory.glob("*.yaml"), *self.directory.glob("*.yml"))):
+        for path in sorted((self.directory.glob("*.yaml"))):
             try:
                 data = yaml.safe_load(path.read_text(encoding="utf-8"))
                 if not isinstance(data, dict):
@@ -90,6 +92,14 @@ class CommandManager:
                     ):
                         raise ValueError("для show поле steps должно содержать weather/news/closing")
                     data["steps"] = steps
+                elif kind == "file":
+                    raw = data.get("path")
+                    if not isinstance(raw, str) or not raw.strip():
+                        raise ValueError("для file поле path обязательно и должно быть непустой строкой")
+                    expanded = Path(raw).expanduser()
+                    if not (expanded.is_file() or expanded.is_dir()):
+                        raise ValueError(f"путь к файловой команде не существует: {raw}")
+                    data["path"] = str(expanded)
                 loaded.append(data)
             except Exception as exc:
                 log.error("Не удалось загрузить команду %s: %s", path, exc)
@@ -227,6 +237,15 @@ class CommandManager:
                     response = "Не удалось открыть браузер. Проверь браузер по умолчанию в настройках системы."
                 else:
                     response = f"Открываю страницу: {command['url']}"
+            elif kind == "file":
+                target = command.get("path", "")
+                if sys.platform == "win32":
+                    os.startfile(target)
+                elif sys.platform == "darwin":
+                    subprocess.run(["open", target])
+                else:
+                    subprocess.run(["xdg-open", target])
+                response = "открываю"
         except Exception as exc:
             log.exception("Ошибка команды %s", command["name"])
             response = f"Не удалось выполнить команду «{command['name']}»: {exc}"

@@ -1,0 +1,13 @@
+name: JarvisWorkspace
+type: file
+
+triggers:
+  - открой workspace
+  - открыть воркспейс
+  - открыть workspace
+  - открыть рабочее пространство
+  - открой JarvisWorkspace
+  - открыть JarvisWorkspace
+
+# Путь к файлу или папке, который нужно открыть
+path: ~/JarvisWorkspace
