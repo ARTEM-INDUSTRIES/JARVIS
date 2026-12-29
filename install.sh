@@ -30,10 +30,22 @@ if ! "$INSTALL_DIR/setup.sh"; then
   if [[ "$HAD_OLD" == 1 ]]; then mv "$OLD_DIR" "$INSTALL_DIR"; fi
   exit 1
 fi
+# Export the exact existing JARVIS brand mark from the desktop QML UI.
+BRAND_ICON="$INSTALL_DIR/jarvis-brand.png"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QSG_RHI_BACKEND=software \
+  "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/export_qml_brand.py" \
+  "$INSTALL_DIR/ui/qml/Desktop.qml" "$BRAND_ICON"
 rm -rf "$OLD_DIR"
 if [[ "$(uname -s)" == Linux ]]; then
   APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  mkdir -p "$APP_DIR"
+  ICON_PATH="$INSTALL_DIR/jarvis-brand.png"
+  if command -v xdg-user-dir >/dev/null 2>&1; then
+    DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+  else
+    DESKTOP_DIR=""
+  fi
+  DESKTOP_DIR="${DESKTOP_DIR:-$HOME/Desktop}"
+  mkdir -p "$APP_DIR" "$DESKTOP_DIR"
   cat > "$APP_DIR/jarvis.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -41,21 +53,22 @@ Name=Jarvis
 Comment=Voice assistant
 Exec=$INSTALL_DIR/launch-desktop.sh
 Path=$INSTALL_DIR
+Icon=$ICON_PATH
 Terminal=false
 StartupNotify=true
 DBusActivatable=false
 Categories=Utility;AudioVideo;
 DESKTOP
   chmod 644 "$APP_DIR/jarvis.desktop"
+  install -m 755 "$APP_DIR/jarvis.desktop" "$DESKTOP_DIR/Jarvis.desktop"
+  if command -v gio >/dev/null 2>&1; then
+    gio set "$DESKTOP_DIR/Jarvis.desktop" metadata::trusted true >/dev/null 2>&1 || true
+  fi
   if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$APP_DIR/jarvis.desktop"
   fi
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APP_DIR"
-  fi
-  if [[ -d "$HOME/Desktop" ]]; then
-    cp "$APP_DIR/jarvis.desktop" "$HOME/Desktop/Jarvis.desktop"
-    chmod +x "$HOME/Desktop/Jarvis.desktop"
   fi
 else
   APP="$HOME/Applications/Jarvis.app"
