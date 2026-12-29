@@ -148,15 +148,33 @@ try {
     & $VenvPython -c "import sys, PySide6, sounddevice, numpy, yaml, requests, faster_whisper, onnxruntime; from piper import PiperVoice; [PiperVoice.load(p) for p in sys.argv[1:]]; print('JARVIS runtime and both Piper voices: OK')" (Join-Path $VoiceDir 'ru_RU-ruslan-medium.onnx') (Join-Path $VoiceDir 'en_US-lessac-medium.onnx')
     if ($LASTEXITCODE -ne 0) { throw 'JARVIS runtime validation failed.' }
 
-    Write-Step 'Exporting the existing JARVIS brand icon'
-    $BrandPng = Join-Path $InstallDir 'jarvis-brand.png'
-    $BrandIco = Join-Path $InstallDir 'jarvis-brand.ico'
-    $env:QT_QPA_PLATFORM = 'offscreen'
-    $env:QT_QUICK_BACKEND = 'software'
-    $env:QSG_RHI_BACKEND = 'software'
-    & $VenvPython (Join-Path $InstallDir 'export_qml_brand.py') (Join-Path $InstallDir 'ui\qml\Desktop.qml') $BrandPng
+    Write-Step 'Copying the JARVIS icon from the repository'
+    $BrandSvg = Join-Path $InstallDir 'jarvis-icon.svg'
+    $BrandPng = Join-Path $InstallDir 'jarvis-icon.png'
+    $BrandIco = Join-Path $InstallDir 'jarvis-icon.ico'
+    $RepositoryIcon = Join-Path $InstallDir 'docs\jarvis-icon.svg'
+    if (!(Test-Path -LiteralPath $RepositoryIcon -PathType Leaf)) {
+        throw 'The repository JARVIS icon is missing: docs/jarvis-icon.svg'
+    }
+    Copy-Item -LiteralPath $RepositoryIcon -Destination $BrandSvg -Force
+    $SvgToPng = @'
+from PySide6.QtGui import QImage, QPainter
+from PySide6.QtSvg import QSvgRenderer
+import sys
+renderer = QSvgRenderer(sys.argv[1])
+if not renderer.isValid():
+    raise SystemExit("Invalid JARVIS SVG icon")
+image = QImage(512, 512, QImage.Format.Format_ARGB32)
+image.fill(0)
+painter = QPainter(image)
+renderer.render(painter)
+painter.end()
+if not image.save(sys.argv[2], "PNG"):
+    raise SystemExit("Could not render JARVIS SVG icon")
+'@
+    & $VenvPython -c $SvgToPng $BrandSvg $BrandPng
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $BrandPng -PathType Leaf)) {
-        throw 'Could not export the existing JARVIS brand mark for the Windows shortcut.'
+        throw 'Could not convert the repository JARVIS SVG icon for the Windows shortcut.'
     }
     Add-Type -AssemblyName System.Drawing
     $BrandBitmap = [System.Drawing.Bitmap]::FromFile($BrandPng)

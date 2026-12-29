@@ -30,15 +30,17 @@ if ! "$INSTALL_DIR/setup.sh"; then
   if [[ "$HAD_OLD" == 1 ]]; then mv "$OLD_DIR" "$INSTALL_DIR"; fi
   exit 1
 fi
-# Export the exact existing JARVIS brand mark from the desktop QML UI.
-BRAND_ICON="$INSTALL_DIR/jarvis-brand.png"
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QSG_RHI_BACKEND=software \
-  "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/export_qml_brand.py" \
-  "$INSTALL_DIR/ui/qml/Desktop.qml" "$BRAND_ICON"
+# Copy the canonical JARVIS icon shipped in the repository.
+BRAND_ICON="$INSTALL_DIR/jarvis-icon.svg"
+if [[ ! -f "$INSTALL_DIR/docs/jarvis-icon.svg" ]]; then
+  echo "The repository JARVIS icon is missing: docs/jarvis-icon.svg" >&2
+  exit 1
+fi
+install -m 644 "$INSTALL_DIR/docs/jarvis-icon.svg" "$BRAND_ICON"
 rm -rf "$OLD_DIR"
 if [[ "$(uname -s)" == Linux ]]; then
   APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  ICON_PATH="$INSTALL_DIR/jarvis-brand.png"
+  ICON_PATH="$BRAND_ICON"
   if command -v xdg-user-dir >/dev/null 2>&1; then
     DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
   else
