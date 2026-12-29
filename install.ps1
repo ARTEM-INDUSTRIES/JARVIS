@@ -168,14 +168,9 @@ try {
             try { $BrandIcon.Save($IconStream) } finally { $IconStream.Dispose(); $BrandIcon.Dispose() }
         }
         finally {
-            Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class JarvisIconNative {
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool DestroyIcon(IntPtr hIcon);
-}
-'@ -ErrorAction SilentlyContinue
+            if (-not ([System.Management.Automation.PSTypeName]'JarvisIconNative').Type) {
+                Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class JarvisIconNative { [DllImport("user32.dll", SetLastError=true)] public static extern bool DestroyIcon(IntPtr hIcon); }'
+            }
             [JarvisIconNative]::DestroyIcon($IconHandle) | Out-Null
         }
     }
