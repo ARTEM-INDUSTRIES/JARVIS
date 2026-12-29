@@ -179,22 +179,6 @@ Keywords=Jarvis;AI;Assistant;Voice;Local;Ollama;
 EOF
 chmod 644 "$DESKTOP_FILE"
 
-# Install the same branded launcher directly on the user's desktop.
-if command -v xdg-user-dir >/dev/null 2>&1; then
-  DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
-else
-  DESKTOP_DIR=""
-fi
-DESKTOP_DIR="${DESKTOP_DIR:-$HOME/Desktop}"
-mkdir -p "$DESKTOP_DIR"
-DESKTOP_SHORTCUT="$DESKTOP_DIR/JARVIS.desktop"
-install -m 755 "$DESKTOP_FILE" "$DESKTOP_SHORTCUT"
-# GNOME may require the desktop launcher to be marked as trusted.
-if command -v gio >/dev/null 2>&1; then
-  gio set "$DESKTOP_SHORTCUT" metadata::trusted true >/dev/null 2>&1 || true
-fi
-printf 'Desktop shortcut: %s\\n' "$DESKTOP_SHORTCUT"
-
 if command -v desktop-file-validate >/dev/null 2>&1; then
   desktop-file-validate "$DESKTOP_FILE"
 fi
