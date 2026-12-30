@@ -70,7 +70,13 @@ def ensure_user_mcp_config() -> Path:
     content = _download_template()
     target.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    fd = os.open(target, flags, 0o600)
+    try:
+        fd = os.open(target, flags, 0o600)
+    except FileExistsError:
+        # Another process may have completed first-run setup after our initial check.
+        if target.is_file():
+            return target
+        raise
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(content)
