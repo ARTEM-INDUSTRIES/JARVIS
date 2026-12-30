@@ -48,7 +48,7 @@ class MCPServerConfig:
         if not isinstance(raw, dict):
             raise MCPConfigError(f"mcp.servers.{name} must be a mapping")
 
-        transport = str(raw.get("transport", "")).strip().lower()
+        transport = str(raw.get("transport", "")).strip().lower().replace("-", "_")
         if transport not in {"stdio", "streamable_http"}:
             raise MCPConfigError(f"mcp.servers.{name}.transport must be stdio or streamable_http")
 
