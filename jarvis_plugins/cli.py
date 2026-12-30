@@ -100,6 +100,23 @@ def cmd_plugin_run(args: argparse.Namespace) -> int:
         if item:
             mgr.set_granted_permissions(plugin_id, item.get("permissions") or [])
     try:
+        item = mgr.get_plugin(plugin_id)
+        if item:
+            requested = set(item.get("permissions") or [])
+            granted = set(item.get("granted_permissions") or [])
+            missing = sorted(requested - granted)
+            if missing:
+                print("Плагину требуются права: " + ", ".join(missing))
+                if sys.stdin and sys.stdin.isatty():
+                    answer = input("Выдать перечисленные права этому плагину? [y/N]: ").strip().lower()
+                    if answer in {"y", "yes", "д", "да"}:
+                        mgr.set_granted_permissions(plugin_id, sorted(granted | requested))
+                    else:
+                        print("Запуск отменён. Выдать права позже можно через jarvis plugin grant.", file=sys.stderr)
+                        return 3
+                else:
+                    print("Для запуска повторите команду с --grant-permissions либо заранее выдайте права через jarvis plugin grant.", file=sys.stderr)
+                    return 3
         result = mgr.run(plugin_id, event=args.event, payload={"input": args.input or ""}, timeout=args.timeout)
         if result.output:
             print(result.output)
