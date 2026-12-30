@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('config.yaml', '.'), ('ui', 'ui')]
+datas = [('config.yaml', '.'), ('config/mcp.example.yaml', 'config'), ('ui', 'ui')]
 binaries = []
 hiddenimports = ['openwakeword.model']
 tmp_ret = collect_all('PySide6')
