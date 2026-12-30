@@ -51,6 +51,7 @@ class MCPManager:
         self._connections: dict[str, dict[str, Any]] = {}
         self._tool_index: dict[str, tuple[str, str, dict[str, Any]]] = {}
         self._enabled_attempted: set[str] = set()
+        self._errors: dict[str, str] = {}
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._run_loop, name="JarvisMCP", daemon=True)
         self._closed = False
@@ -121,6 +122,7 @@ class MCPManager:
                 "error": "",
             }
             self._connections[server_id] = {"client": client, "stack": stack, "status": status}
+            self._errors.pop(server_id, None)
             log.info("Connected to MCP server %s over %s", server_id, cfg.transport)
             return status
         except Exception:
@@ -144,6 +146,7 @@ class MCPManager:
             try:
                 await self._connect(server_id)
             except Exception as exc:
+                self._errors[server_id] = str(exc)[:500]
                 log.warning("MCP server %s connection failed: %s", server_id, exc)
 
     @staticmethod
@@ -185,6 +188,10 @@ class MCPManager:
                 response = await connection["client"].list_tools()
                 for tool in getattr(response, "tools", []) or []:
                     alias, definition = self._tool_schema(server_id, tool)
+                    if alias in index:
+                        suffix = hashlib.sha256(f"{server_id}:{tool.name}".encode("utf-8")).hexdigest()[:8]
+                        alias = alias[:55] + "_" + suffix
+                        definition["function"]["name"] = alias
                     index[alias] = (server_id, str(tool.name), _jsonable(getattr(tool, "inputSchema", {}) or {}))
                     result.append(definition)
                 connection["status"]["tools"] = len(getattr(response, "tools", []) or [])
@@ -268,7 +275,8 @@ class MCPManager:
             connected = self._connections.get(server_id)
             statuses.append(dict(connected["status"]) if connected else {
                 "id": server_id, "name": server_id, "transport": cfg.transport,
-                "state": "enabled" if cfg.enabled else "disabled", "tools": 0, "error": "",
+                "state": "error" if server_id in self._errors else ("enabled" if cfg.enabled else "disabled"),
+                "tools": 0, "error": self._errors.get(server_id, ""),
             })
         return statuses
 
