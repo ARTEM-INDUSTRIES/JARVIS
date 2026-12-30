@@ -46,15 +46,15 @@ class MCPServerConfig:
         if not isinstance(name, str) or not _NAME_RE.fullmatch(name):
             raise MCPConfigError("server ID must be 1-48 characters: letters, digits, dot, underscore or hyphen")
         if not isinstance(raw, dict):
-            raise MCPConfigError(f"mcp.servers.{name} must be a mapping")
+            raise MCPConfigError(f"servers.{name} must be a mapping")
 
         transport = str(raw.get("transport", "")).strip().lower().replace("-", "_")
         if transport not in {"stdio", "streamable_http"}:
-            raise MCPConfigError(f"mcp.servers.{name}.transport must be stdio or streamable_http")
+            raise MCPConfigError(f"servers.{name}.transport must be stdio or streamable_http")
 
         enabled = raw.get("enabled", False)
         if not isinstance(enabled, bool):
-            raise MCPConfigError(f"mcp.servers.{name}.enabled must be true or false")
+            raise MCPConfigError(f"servers.{name}.enabled must be true or false")
 
         if transport == "stdio":
             command = str(raw.get("command", "")).strip()
@@ -62,14 +62,14 @@ class MCPServerConfig:
             env = raw.get("env", {})
             cwd = raw.get("cwd")
             if not command:
-                raise MCPConfigError(f"mcp.servers.{name}.command is required for stdio")
+                raise MCPConfigError(f"servers.{name}.command is required for stdio")
             if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
-                raise MCPConfigError(f"mcp.servers.{name}.args must be a list of strings")
+                raise MCPConfigError(f"servers.{name}.args must be a list of strings")
             if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
-                raise MCPConfigError(f"mcp.servers.{name}.env must contain string values")
+                raise MCPConfigError(f"servers.{name}.env must contain string values")
             if cwd is not None and not isinstance(cwd, str):
-                raise MCPConfigError(f"mcp.servers.{name}.cwd must be a string")
-            expanded_env = {key: _expand_env(value, field_name=f"mcp.servers.{name}.env.{key}") for key, value in env.items()}
+                raise MCPConfigError(f"servers.{name}.cwd must be a string")
+            expanded_env = {key: _expand_env(value, field_name=f"servers.{name}.env.{key}") for key, value in env.items()}
             return cls(
                 name=name, transport=transport, enabled=enabled, command=command,
                 args=tuple(args), env=expanded_env,
@@ -80,19 +80,19 @@ class MCPServerConfig:
         parsed = urlsplit(url)
         allow_insecure = raw.get("allow_insecure_http", False)
         if not isinstance(allow_insecure, bool):
-            raise MCPConfigError(f"mcp.servers.{name}.allow_insecure_http must be boolean")
+            raise MCPConfigError(f"servers.{name}.allow_insecure_http must be boolean")
         if parsed.scheme not in {"https", "http"} or not parsed.hostname:
-            raise MCPConfigError(f"mcp.servers.{name}.url must be an absolute HTTP(S) URL")
+            raise MCPConfigError(f"servers.{name}.url must be an absolute HTTP(S) URL")
         local_hosts = {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme == "http" and parsed.hostname not in local_hosts and not allow_insecure:
             raise MCPConfigError(
-                f"mcp.servers.{name}: remote HTTP is disabled; use HTTPS or explicitly set allow_insecure_http: true"
+                f"servers.{name}: remote HTTP is disabled; use HTTPS or explicitly set allow_insecure_http: true"
             )
         headers = raw.get("headers", {})
         if not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items()):
-            raise MCPConfigError(f"mcp.servers.{name}.headers must contain string values")
+            raise MCPConfigError(f"servers.{name}.headers must contain string values")
         expanded_headers = {
-            key: _expand_env(value, field_name=f"mcp.servers.{name}.headers.{key}")
+            key: _expand_env(value, field_name=f"servers.{name}.headers.{key}")
             for key, value in headers.items()
         }
         return cls(
@@ -111,10 +111,15 @@ def load_server_configs(path: str | Path) -> dict[str, MCPServerConfig]:
         raise MCPConfigError(f"cannot read {config_path}: {exc}") from exc
     if not isinstance(data, dict):
         raise MCPConfigError("root config must be a YAML mapping")
-    section = data.get("mcp", {}) or {}
-    if not isinstance(section, dict):
-        raise MCPConfigError("mcp must be a YAML mapping")
-    servers = section.get("servers", {}) or {}
+    # Dedicated mcp.yaml uses a top-level "servers" mapping. Continue to
+    # read the legacy app config format for users who explicitly point here.
+    if "servers" in data:
+        servers = data.get("servers") or {}
+    else:
+        section = data.get("mcp", {}) or {}
+        if not isinstance(section, dict):
+            raise MCPConfigError("mcp must be a YAML mapping")
+        servers = section.get("servers", {}) or {}
     if not isinstance(servers, dict):
-        raise MCPConfigError("mcp.servers must be a YAML mapping")
+        raise MCPConfigError("servers must be a YAML mapping")
     return {name: MCPServerConfig.from_mapping(name, value) for name, value in servers.items()}
