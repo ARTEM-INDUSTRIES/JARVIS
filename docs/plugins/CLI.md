@@ -33,6 +33,8 @@ jarvis plugin init ./hello-plugin --name "Hello Plugin" --type custom --runtime 
 jarvis plugin validate ./hello-plugin
 jarvis plugin build ./hello-plugin
 jarvis plugin install ./hello-plugin.jarvis
+jarvis plugin permissions local.hello-plugin
+jarvis plugin grant local.hello-plugin voice.speak
 jarvis plugin list
 jarvis plugin run ./hello-plugin
 jarvis runtime list
@@ -43,7 +45,7 @@ Use `jarvis plugin COMMAND --help` for command-specific options. The CLI returns
 
 ## Permission safety
 
-Installation does not implicitly grant plugin permissions. Review requested permissions and grant only those needed. Running a plugin with missing permissions prompts for confirmation in an interactive terminal; non-interactive execution stops and explains how to grant permissions explicitly.
+Installation does not implicitly grant plugin permissions. Review requested permissions with `jarvis plugin permissions ID`, then grant selected capabilities using `jarvis plugin grant ID PERMISSION...`. Running a plugin with missing permissions prompts for confirmation in an interactive terminal; non-interactive execution stops and explains how to grant permissions explicitly. `--grant-permissions` is an explicit opt-in to grant every permission declared by that plugin.
 
 ## Direct Python fallback
 
