@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -38,6 +39,32 @@ def _safe_rel_path(name: str) -> Path:
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+def validate_lua_entry_source(source: str, *, entry_name: str = "entry.lua") -> None:
+    """Validate lifecycle declarations without executing untrusted plugin code.
+
+    New SDK projects must declare both preload() and onLoad(). The legacy
+    on_load() hook remains accepted so existing plugin projects can be rebuilt.
+    """
+    def declared(name: str) -> bool:
+        patterns = (
+            rf"(?m)^\\s*function\\s+{re.escape(name)}\\s*\\(",
+            rf"(?m)^\\s*{re.escape(name)}\\s*=\\s*function\\s*\\(",
+        )
+        return any(re.search(pattern, source) for pattern in patterns)
+
+    has_preload = declared("preload")
+    has_onload = declared("onLoad")
+    has_legacy = declared("on_load")
+    if has_preload != has_onload:
+        missing = "onLoad()" if has_preload else "preload()"
+        raise ManifestError(f"{entry_name}: обязательная функция {missing} отсутствует")
+    if not has_preload and not has_legacy:
+        raise ManifestError(
+            f"{entry_name}: добавьте обязательные функции preload() и onLoad() "
+            "(для совместимости допускается старый on_load())"
+        )
+
 
 
 def compute_package_hash(path: Path) -> str:
@@ -127,6 +154,22 @@ def validate_package(path: Path) -> PluginManifest:
         entry_str = entry_rel.as_posix().lower()
         if entry_str not in names_seen:
             raise ManifestError(f"Файл entry не найден в пакете: {manifest.entry}")
+
+        # Validate Lua lifecycle declarations statically; never execute package code.
+        if manifest.runtime_name == "lua":
+            entry_info = next(
+                info for info in infos
+                if _safe_rel_path(info.filename).as_posix().lower() == entry_str
+            )
+            with zf.open(entry_info) as ef:
+                entry_bytes = ef.read(MAX_SINGLE_FILE_BYTES + 1)
+            if len(entry_bytes) > MAX_SINGLE_FILE_BYTES:
+                raise ManifestError(f"Lua entry слишком большой: {manifest.entry}")
+            try:
+                entry_source = entry_bytes.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ManifestError(f"Lua entry должен быть UTF-8: {manifest.entry}") from exc
+            validate_lua_entry_source(entry_source, entry_name=manifest.entry)
 
         # Basic type/runtime sanity.
         if manifest.runtime_name == "lua" and not manifest.entry.endswith(".lua"):
@@ -248,22 +291,31 @@ def init_plugin_project(target_dir: Path, *, name: str, plugin_id: str, plugin_t
     (target_dir / "scripts").mkdir(exist_ok=True)
 
     templates = {
-        "lua": """-- Jarvis Lua plugin entry point
--- Available global: jarvis
+        "lua": """-- JARVIS Lua SDK entry point
+-- The entry chunk is evaluated first; then preload() and onLoad() run in order.
+-- Short SDK facade: j:voice(), j:show(), j:log(), j:command(), j:storage_get()...
 
-function on_load(ctx)
-  jarvis.ui.show("Плагин загружен: " .. (ctx.name or "unknown"))
-  jarvis.log.info("loaded")
+local greeting = "Привет от JARVIS!"
+
+function preload()
+  -- Подготовка перед загрузкой: чтение настроек, проверка данных и т.п.
+  j:log("info", "preload: подготовка плагина")
 end
 
-function on_command(input)
+function onLoad()
+  -- Основная инициализация плагина.
+  j:voice(greeting)
+  j:log("info", "Плагин загружен")
+end
+
+function onCommand(input)
   local text = type(input) == "table" and (input.input or input.text or "") or tostring(input or "")
-  jarvis.ui.show("Команда от плагина: " .. tostring(text))
+  j:show("Команда от плагина: " .. tostring(text))
   return text
 end
 
-function on_unload()
-  jarvis.log.info("unloaded")
+function onUnload()
+  j:log("info", "Плагин выгружен")
 end
 """,
         "python": """# Jarvis Python plugin entry point

@@ -379,6 +379,21 @@ end
 
 _G.jarvis = jarvis
 
+-- Short, ergonomic SDK facade. Every method delegates to the permission-checked
+-- Jarvis bridge above; this facade does not grant capabilities by itself.
+local j = {}
+function j:voice(text) return jarvis.voice.speak(text) end
+function j:show(message, opts) return jarvis.ui.show(message, opts) end
+function j:notify(title, message) return jarvis.ui.notify(title, message) end
+function j:log(level, message) return jarvis.log.write(level or 'info', message or '') end
+function j:command(name, args) return jarvis.command.invoke(name, args) end
+function j:storage_get(key, default) return jarvis.storage.get(key, default) end
+function j:storage_set(key, value) return jarvis.storage.set(key, value) end
+function j:read_file(path) return jarvis.fs.read(path) end
+function j:write_file(path, content) return jarvis.fs.write(path, content) end
+function j:emit(name, data) return jarvis.events.emit(name, data) end
+_G.j = j
+
 -- Redirect plugin print() into structured log messages so stdout stays pure JSON-RPC framing.
 _G.print = function(...)
   local n = t_select('#', ...)
@@ -425,15 +440,64 @@ send({type='ready'})
 
 -- Persistent event loop: one process serves load -> many events -> unload/shutdown.
 local unloaded = false
+local function resolve_event_handler(name)
+  local configured = hooks[name]
+  if t_type(configured) == 'string' and configured ~= '' then
+    return _G[configured]
+  end
+  local camel = name:gsub('_(%w)', function(c) return string.upper(c) end)
+  local candidates = {
+    'on' .. camel:sub(1,1):upper() .. camel:sub(2),
+    'on_' .. name,
+  }
+  for _, candidate in ipairs(candidates) do
+    if t_type(_G[candidate]) == 'function' then return _G[candidate] end
+  end
+  return nil
+end
+
+local function run_load_lifecycle(payload)
+  local preload_fn = _G.preload
+  local onload_fn = _G.onLoad
+
+  -- New SDK contract: both hooks are mandatory and always run in this order.
+  if t_type(preload_fn) == 'function' or t_type(onload_fn) == 'function' then
+    if t_type(preload_fn) ~= 'function' then
+      error('Lua SDK lifecycle error: required function preload() is missing', 0)
+    end
+    if t_type(onload_fn) ~= 'function' then
+      error('Lua SDK lifecycle error: required function onLoad() is missing', 0)
+    end
+    local ok_pre, pre_result = pcall(preload_fn)
+    if not ok_pre then error('preload() failed: ' .. t_tostring(pre_result), 0) end
+    local ok_load, load_result = pcall(onload_fn)
+    if not ok_load then error('onLoad() failed: ' .. t_tostring(load_result), 0) end
+    return load_result
+  end
+
+  -- Backward compatibility for already-created plugins using the old hook.
+  local legacy = _G.on_load
+  if t_type(legacy) == 'function' then
+    return legacy(payload)
+  end
+  error('Lua SDK lifecycle error: entry must define preload() and onLoad() (legacy on_load is accepted for compatibility)', 0)
+end
+
 local function handle_event(msg)
   local name = t_tostring(msg.name or '')
   local payload = msg.payload or {}
-  local hname = 'on_' .. name
-  if hooks[name] and t_type(hooks[name]) == 'string' and hooks[name] ~= '' then
-    hname = hooks[name]
-  end
   if name == 'unload' then unloaded = true end
-  local handler = _G[hname]
+
+  local handler
+  if name == 'load' then
+    handler = function() return run_load_lifecycle(payload) end
+  elseif name == 'unload' then
+    handler = _G.onUnload
+    if t_type(handler) ~= 'function' then handler = _G.on_unload end
+  else
+    handler = resolve_event_handler(name)
+  end
+
   if t_type(handler) == 'function' then
     local ok2, res = pcall(handler, payload)
     if ok2 then
@@ -458,7 +522,8 @@ while true do
   if msg.type == 'event' then
     handle_event(msg)
   elseif msg.type == 'shutdown' then
-    local handler = _G.on_unload
+    local handler = _G.onUnload
+    if t_type(handler) ~= 'function' then handler = _G.on_unload end
     if not unloaded and t_type(handler) == 'function' then pcall(handler, {}) end
     unloaded = true
     send({type='bye'})

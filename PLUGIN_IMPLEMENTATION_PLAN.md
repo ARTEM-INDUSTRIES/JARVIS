@@ -154,3 +154,11 @@
 - Читать только конкретные функции перед правкой (`grep`/`read` с offset/limit), не перечитывать QML/ядро целиком.
 - Не менять уже работающие `manifest.py`/`package.py` без конкретной ошибки или теста.
 - После каждого этапа обновлять чекбокс/статус в этом файле и делать отдельный коммит.
+
+
+## Lua SDK lifecycle and developer API (implemented)
+- Новые Lua-проекты, создаваемые через `jarvis plugin init`, используют обязательные `preload()` и `onLoad()` в `entry.lua`. Entry chunk сначала выполняется для объявления функций; затем Runtime вызывает `preload()`, после успешного завершения — `onLoad()`.
+- При ошибке `preload()` функция `onLoad()` не вызывается, а запуск завершается ошибкой. При частичном объявлении новой пары валидатор и Runtime сообщают, какая функция отсутствует.
+- Для обратной совместимости поддерживается прежний `on_load(payload)`; старые плагины можно пересобирать без немедленной миграции. События поддерживают camelCase (`onCommand`) и старый snake_case (`on_command`), а выгрузка — `onUnload` и `on_unload`.
+- Добавлен короткий глобальный фасад `j`: `j:voice(text)`, `j:show(message, opts)`, `j:notify(title, message)`, `j:log(level, message)`, `j:command(name, args)`, `j:storage_get/set`, `j:read_file/write_file`, `j:emit(name, data)`. Все методы делегируют существующему `jarvis` bridge и сохраняют его проверки разрешений; фасад не выдаёт права.
+- Статическая проверка entry не исполняет код из архива. Добавлены тесты порядка lifecycle, camelCase dispatch, SDK facade и обратной совместимости.

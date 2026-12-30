@@ -43,6 +43,12 @@ class PluginTestBase(unittest.TestCase):
                        lua_version: str = "5.4", hooks: dict[str, str] | None = None) -> Path:
         import yaml
 
+        if runtime == "lua" and not any(
+            marker in code for marker in ("function preload(", "function onLoad(", "function on_load(")
+        ):
+            # Most legacy runtime tests focus on event handlers; give them the new
+            # lifecycle contract without changing the behavior under test.
+            code = "function preload() end\\nfunction onLoad() end\\n" + code
         proj = self.tmp / dirname
         proj.mkdir(parents=True, exist_ok=True)
         entry = "entry.py" if runtime == "python" else "entry.lua"
@@ -228,6 +234,54 @@ class PermissionsAndPlatformTests(PluginTestBase):
 class LuaPersistentLifecycleTests(PluginTestBase):
     def _lua_runtime(self) -> LuaRuntime:
         return self.mgr.runtime_registry.get("lua")
+
+    def test_sdk_preload_onload_order_camelcase_events_and_j_facade(self):
+        code = r'''
+local order = {}
+function preload()
+  order[#order + 1] = "preload"
+  j:log("info", "SDK_PRELOAD")
+end
+function onLoad()
+  order[#order + 1] = "onLoad"
+  j:log("info", "SDK_ONLOAD")
+  return table.concat(order, ",")
+end
+function onCommand(input)
+  order[#order + 1] = "onCommand"
+  return table.concat(order, ",")
+end
+function onUnload()
+  j:log("info", "SDK_ONUNLOAD")
+end
+'''
+        proj = self._write_project("sdk", "test.sdk", code)
+        self.mgr.install(str(proj), grant_permissions=False)
+
+        started = self.mgr.start("test.sdk")
+        self.assertTrue(started.ok, started.error)
+        self.assertEqual(started.data["value"], "preload,onLoad")
+
+        command = self.mgr.run("test.sdk", event="command", payload={"input": "hello"})
+        self.assertTrue(command.ok, command.error)
+        self.assertEqual(command.data["value"], "preload,onLoad,onCommand")
+
+        self.assertTrue(self.mgr.stop("test.sdk").ok)
+        logs = "\\n".join(self.mgr.get_logs("test.sdk", limit=200))
+        for marker in ("SDK_PRELOAD", "SDK_ONLOAD", "SDK_ONUNLOAD"):
+            self.assertIn(marker, logs)
+
+    def test_lua_package_validation_requires_sdk_lifecycle_or_legacy_hook(self):
+        from jarvis_plugins.package import build_package, validate_lua_entry_source
+
+        validate_lua_entry_source("function preload() end\\nfunction onLoad() end")
+        validate_lua_entry_source("function on_load(ctx) end")  # legacy compatibility
+        with self.assertRaises(ManifestError):
+            validate_lua_entry_source("function onCommand() end")
+        with self.assertRaises(ManifestError):
+            validate_lua_entry_source("function preload() end")
+        with self.assertRaises(ManifestError):
+            validate_lua_entry_source("function onLoad() end")
 
     def test_persistent_state_single_process_hooks_and_idempotent_lifecycle(self):
         code = r'''
