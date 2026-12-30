@@ -8,9 +8,18 @@ from jarvis_plugins.cli import build_parser
 class PluginCliEntrypointTests(unittest.TestCase):
     def test_plugin_commands_are_registered(self) -> None:
         parser = build_parser()
-        for command in ("init", "build", "validate", "run", "install", "list", "info"):
+        samples = {
+            "init": ["./sample-plugin"],
+            "build": ["./sample-plugin"],
+            "validate": ["./sample-plugin"],
+            "run": ["./sample-plugin"],
+            "install": ["./sample.jarvis"],
+            "list": [],
+            "info": ["demo.plugin"],
+        }
+        for command, arguments in samples.items():
             with self.subTest(command=command):
-                args = parser.parse_args(["plugin", command, "./sample-plugin"])
+                args = parser.parse_args(["plugin", command, *arguments])
                 self.assertEqual(args.plugin_cmd, command)
                 self.assertTrue(callable(args.func))
 
