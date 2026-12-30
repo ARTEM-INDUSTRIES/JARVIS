@@ -2,13 +2,44 @@
 set -Eeuo pipefail
 REPO="https://github.com/ARTEM-INDUSTRIES/JARVIS"
 INSTALL_DIR="${JARVIS_HOME:-$HOME/Jarvis}"
+PRE_RELEASE=0
+for arg in "$@"; do
+  case "$arg" in
+    --pre-release) PRE_RELEASE=1 ;;
+    -h|--help)
+      echo "Usage: $0 [--pre-release]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      echo "Usage: $0 [--pre-release]" >&2
+      exit 2
+      ;;
+  esac
+done
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 say() { printf '\n==> %s\n' "$*"; }
 case "$(uname -s)" in Linux|Darwin) ;; *) echo "Use install.ps1 on Windows." >&2; exit 2 ;; esac
 command -v curl >/dev/null && command -v tar >/dev/null || { echo "curl and tar are required." >&2; exit 2; }
-say "Downloading Jarvis source archive"
-curl -fL --retry 3 "$REPO/archive/refs/heads/main.tar.gz" -o "$TMP/jarvis.tar.gz"
+if [[ "$PRE_RELEASE" == 1 ]]; then
+  command -v python3 >/dev/null || { echo "python3 is required to resolve the latest pre-release." >&2; exit 2; }
+  say "Finding the latest Jarvis pre-release"
+  RELEASE_URL="$(curl -fsSL --retry 3 \
+    -H "Accept: application/vnd.github+json" \
+    -H "X-GitHub-Api-Version: 2022-11-28" \
+    "https://api.github.com/repos/ARTEM-INDUSTRIES/JARVIS/releases?per_page=100" |
+    python3 -c 'import json,sys; releases=json.load(sys.stdin); release=next((r for r in releases if r.get("prerelease") and not r.get("draft")), None); print(release["tarball_url"] if release else "")')"
+  if [[ -z "$RELEASE_URL" ]]; then
+    echo "No published Jarvis pre-release was found." >&2
+    exit 1
+  fi
+  say "Downloading latest Jarvis pre-release source"
+  curl -fL --retry 3 "$RELEASE_URL" -o "$TMP/jarvis.tar.gz"
+else
+  say "Downloading Jarvis source archive (main)"
+  curl -fL --retry 3 "$REPO/archive/refs/heads/main.tar.gz" -o "$TMP/jarvis.tar.gz"
+fi
 mkdir "$TMP/source"
 tar -xzf "$TMP/jarvis.tar.gz" --strip-components=1 -C "$TMP/source"
 if [[ -d "$INSTALL_DIR" ]]; then

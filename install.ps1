@@ -1,5 +1,17 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$InstallerArgs = @($args)
+$PreRelease = $false
+foreach ($Argument in $InstallerArgs) {
+    if ($Argument -eq '--pre-release' -or $Argument -eq '-PreRelease') {
+        $PreRelease = $true
+    } elseif ($Argument -eq '-h' -or $Argument -eq '--help') {
+        Write-Host 'Usage: .\install.ps1 [--pre-release]'
+        exit 0
+    } else {
+        throw "Unknown option: $Argument. Usage: .\install.ps1 [--pre-release]"
+    }
+}
 $Repo = 'https://github.com/ARTEM-INDUSTRIES/JARVIS'
 $InstallDir = if ($env:JARVIS_HOME) { [IO.Path]::GetFullPath($env:JARVIS_HOME) } else { Join-Path $env:LOCALAPPDATA 'Jarvis' }
 $ParentDir = Split-Path -Parent $InstallDir
@@ -80,8 +92,25 @@ try {
         throw 'Python 3.11 (64-bit) is required. Install it from https://www.python.org/downloads/ and rerun this installer.'
     }
 
-    Write-Step 'Downloading JARVIS source archive'
-    Invoke-Download "$Repo/archive/refs/heads/main.zip" $ZipPath
+    if ($PreRelease) {
+        Write-Step 'Finding the latest JARVIS pre-release'
+        $Releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/ARTEM-INDUSTRIES/JARVIS/releases?per_page=100' -Headers @{
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+            'User-Agent' = 'JARVIS-Installer'
+        }
+        $LatestPreRelease = $Releases |
+            Where-Object { $_.prerelease -and !$_.draft } |
+            Select-Object -First 1
+        if (!$LatestPreRelease -or !$LatestPreRelease.zipball_url) {
+            throw 'No published JARVIS pre-release was found.'
+        }
+        Write-Step "Downloading JARVIS pre-release $($LatestPreRelease.tag_name)"
+        Invoke-Download $LatestPreRelease.zipball_url $ZipPath
+    } else {
+        Write-Step 'Downloading JARVIS source archive (main)'
+        Invoke-Download "$Repo/archive/refs/heads/main.zip" $ZipPath
+    }
     Expand-Archive -LiteralPath $ZipPath -DestinationPath $TempDir -Force
     $Extracted = Get-ChildItem -LiteralPath $TempDir -Directory |
         Where-Object { $_.Name -like 'JARVIS-*' } |
