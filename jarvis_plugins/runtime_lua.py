@@ -1053,6 +1053,7 @@ class LuaRuntime(PluginRuntime):
 
     def __init__(self):
         self._lua_bin: str | None = None
+        self._explicit_bin: str | None = None
         self._lua_detail: str = ""
         self._lua_ver: tuple[int, int, int] | None = None
         self._sessions: dict[str, _LuaSession] = {}
@@ -1063,6 +1064,16 @@ class LuaRuntime(PluginRuntime):
     def set_callbacks(self, *, exit_callback: Callable[[str, str, bool], Any] | None = None) -> None:
         if exit_callback is not None:
             self.exit_callback = exit_callback
+
+    def set_executable(self, path: str | None) -> None:
+        """Select a specific Lua 5.4+ binary for future sessions (None = auto-detect).
+
+        Does not touch already running sessions. Selection is verified by -v probe.
+        """
+        self._explicit_bin = (str(path).strip() or None) if path is not None else None
+        self._lua_bin = None
+        self._lua_ver = None
+        self._lua_detail = ""
 
     # ---------------- availability & version ----------------
     def _probe_lua(self, path: str) -> tuple[str, tuple[int, int, int] | None]:
@@ -1086,6 +1097,15 @@ class LuaRuntime(PluginRuntime):
         self._lua_bin = None
         self._lua_ver = None
         self._lua_detail = ""
+        if self._explicit_bin:
+            exp = self._explicit_bin
+            if Path(exp).is_file():
+                first, ver = self._probe_lua(exp)
+                if ver and ver[0] == 5 and ver[1] >= 4:
+                    self._lua_bin = exp
+                    self._lua_ver = ver
+                    self._lua_detail = f"{first} ({exp})"
+                    return exp
         for candidate in ("lua5.4", "lua54", "lua", "lua5.5"):
             path = find_executable(candidate)
             if not path:

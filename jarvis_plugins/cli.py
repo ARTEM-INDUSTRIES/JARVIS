@@ -121,10 +121,15 @@ def cmd_plugin_install(args: argparse.Namespace) -> int:
         print("Модуль требует зависимости:")
         for dep in exc.plan:
             print(f"  - {dep.get('name')} ({dep.get('id')}) v{dep.get('version')} из {dep.get('source')}")
+            for perm in dep.get("permissions") or []:
+                print(f"      запрошено право: {perm}")
         if args.no_deps:
             print("Установка отменена (--no-deps).", file=sys.stderr)
             return 3
-        answer = input("Установить зависимости из указанных источников? [y/N]: ").strip().lower()
+        if not (sys.stdin and sys.stdin.isatty()):
+            print("Установка зависимостей требует явного подтверждения: повторите с --yes-deps.", file=sys.stderr)
+            return 3
+        answer = input("Установить зависимости из указанных источников (без выдачи им прав)? [y/N]: ").strip().lower()
         if answer not in {"y", "yes", "д", "да"}:
             print("Установка отменена пользователем.", file=sys.stderr)
             return 3
@@ -389,54 +394,138 @@ def cmd_plugin_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_runtime_card(item: dict, *, verbose: bool = False) -> None:
+    mark = "✓" if item.get("available") else "✗"
+    ver = f" [{item.get('version')}]" if item.get("version") else ""
+    print(f"{mark} {item.get('title')} ({item.get('name')}){ver} - {item.get('detail')}")
+    if item.get("lifecycle_supported"):
+        print(f"    Поддержка: полный жизненный цикл — {item.get('support_note') or ''}")
+    else:
+        print(f"    Поддержка: НЕ ПОЛНАЯ (только одноразовый JSON-вызов) — {item.get('support_note') or ''}")
+    if not item.get("available") and item.get("install_hint"):
+        print(f"    Рекомендация: {item['install_hint']}")
+    versions = item.get("versions") or []
+    if verbose and versions:
+        print("    Найденные бинарники:")
+        for v in versions:
+            flags = []
+            if v.get("selected"):
+                flags.append("активный")
+            if v.get("managed"):
+                flags.append("управляемый")
+            if not v.get("compatible"):
+                flags.append(f"не подходит: {v.get('note')}")
+            extra = f" ({', '.join(flags)})" if flags else ""
+            vver = v.get("version") or "—"
+            print(f"      - {vver}  {v.get('path')}{extra}")
+    managed = item.get("managed_versions") or []
+    if managed:
+        print(f"    Управляемые версии JARVIS: {', '.join(managed)}")
+
+
 def cmd_runtime_list(args: argparse.Namespace) -> int:
     reg = RuntimeRegistry()
-    items = [r.__dict__ for r in reg.list()]
+    force = bool(getattr(args, "refresh", False))
+    items = [r.__dict__ for r in reg.detect(force=force)] if force else [r.__dict__ for r in reg.list()]
     if args.json:
         _print(items)
         return 0
     for item in items:
-        mark = "✓" if item["available"] else "✗"
-        print(f"{mark} {item['title']} ({item['name']}) - {item['detail']}")
-        if not item["available"] and item.get("install_hint"):
-            print(f"    {item['install_hint']}")
+        _print_runtime_card(item)
     return 0
 
 
 def cmd_runtime_info(args: argparse.Namespace) -> int:
     reg = RuntimeRegistry()
-    for item in reg.list():
-        if item.name == args.name:
-            _print(item.__dict__)
-            return 0
-    print(f"Неизвестный runtime: {args.name}", file=sys.stderr)
-    return 1
+    item = reg.info(args.name, force=bool(getattr(args, "refresh", False)))
+    if item is None:
+        if getattr(args, "json", False):
+            _print({"ok": False, "error": f"Неизвестный runtime: {args.name}"})
+        else:
+            print(f"Неизвестный runtime: {args.name}", file=sys.stderr)
+        return 1
+    if args.json:
+        _print(item.__dict__)
+        return 0
+    _print_runtime_card(item.__dict__, verbose=True)
+    return 0
 
 
 def cmd_runtime_detect(args: argparse.Namespace) -> int:
-    return cmd_runtime_list(args)
+    reg = RuntimeRegistry()
+    try:
+        infos = reg.detect(getattr(args, "name", None), force=True)
+    except KeyError as exc:
+        if getattr(args, "json", False):
+            _print({"ok": False, "error": str(exc).strip("'")})
+        else:
+            print(str(exc).strip("'"), file=sys.stderr)
+        return 1
+    items = [r.__dict__ for r in infos]
+    if args.json:
+        _print(items)
+        return 0
+    for item in items:
+        _print_runtime_card(item, verbose=True)
+    return 0
+
+
+def _run_runtime_action(fn, args) -> int:
+    from .runtime_manager import RuntimeManagerError
+    try:
+        res = fn()
+    except RuntimeManagerError as exc:
+        if getattr(args, "json", False):
+            _print({"ok": False, "code": 2, "error": str(exc)})
+        else:
+            print(f"Ошибка: {exc}", file=sys.stderr)
+        return 2
+    if getattr(args, "json", False):
+        _print({"ok": res.ok, "code": res.code, "message": res.message, **res.data})
+    else:
+        print(res.message)
+    return int(res.code)
 
 
 def cmd_runtime_install(args: argparse.Namespace) -> int:
-    # We do not silently install system packages. Provide safe instructions.
-    reg = RuntimeRegistry()
-    for item in reg.list():
-        if item.name == args.name:
-            if item.available:
-                print(f"Runtime уже доступен: {item.detail}")
-                return 0
-            print(f"Автоматическая установка {item.title} не выполняется без явного системного пакетного менеджера.")
-            print(f"Рекомендация: {item.install_hint}")
-            print("После установки выполните: jarvis runtime detect")
-            return 2
-    print(f"Неизвестный runtime: {args.name}", file=sys.stderr)
-    return 1
+    from .runtime_manager import RuntimeManager
+    rm = RuntimeManager(RuntimeRegistry())
+    return _run_runtime_action(
+        lambda: rm.install(
+            args.name,
+            from_path=getattr(args, "from_path", "") or "",
+            version=getattr(args, "version_spec", "") or "",
+            system=bool(getattr(args, "system", False)),
+            yes=bool(getattr(args, "yes", False)),
+        ),
+        args,
+    )
 
 
 def cmd_runtime_uninstall(args: argparse.Namespace) -> int:
-    print("Удаление системных runtime из Jarvis CLI не выполняется (безопасность).", file=sys.stderr)
-    print("Удалите runtime через пакетный менеджер вашей ОС.", file=sys.stderr)
-    return 2
+    from .runtime_manager import RuntimeManager
+    rm = RuntimeManager(RuntimeRegistry())
+    return _run_runtime_action(
+        lambda: rm.uninstall(
+            args.name,
+            version=getattr(args, "version_spec", "") or "",
+            yes=bool(getattr(args, "yes", False)),
+        ),
+        args,
+    )
+
+
+def cmd_runtime_select(args: argparse.Namespace) -> int:
+    from .runtime_manager import RuntimeManager
+    rm = RuntimeManager(RuntimeRegistry())
+    return _run_runtime_action(
+        lambda: rm.select(
+            args.name,
+            version=getattr(args, "version_spec", "") or "",
+            path=getattr(args, "path", "") or "",
+        ),
+        args,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -539,25 +628,44 @@ def build_parser() -> argparse.ArgumentParser:
     runtime = sub.add_parser("runtime", help="Управление runtime")
     rsub = runtime.add_subparsers(dest="runtime_cmd")
 
-    p = rsub.add_parser("list")
+    p = rsub.add_parser("list", help="Список интерпретаторов и версий")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--refresh", action="store_true", help="Сбросить кэш определения версий")
     p.set_defaults(func=cmd_runtime_list)
 
-    p = rsub.add_parser("info")
+    p = rsub.add_parser("info", help="Подробная информация об интерпретаторе")
     p.add_argument("name")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--refresh", action="store_true")
     p.set_defaults(func=cmd_runtime_info)
 
-    p = rsub.add_parser("detect")
+    p = rsub.add_parser("detect", help="Повторное обнаружение интерпретаторов")
+    p.add_argument("name", nargs="?", default=None)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_runtime_detect)
 
-    p = rsub.add_parser("install")
+    p = rsub.add_parser("install", help="Установить управляемую копию Lua (--from) или системный пакет (--system)")
     p.add_argument("name")
+    p.add_argument("--version", dest="version_spec", default="", help="Ожидаемая версия бинарника")
+    p.add_argument("--from", dest="from_path", default="", help="Путь к проверенному локальному бинарнику Lua 5.4+")
+    p.add_argument("--system", action="store_true", help="Использовать системный пакетный менеджер (только с --yes и правами root)")
+    p.add_argument("--yes", action="store_true", help="Явное согласие на установку")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_runtime_install)
 
-    p = rsub.add_parser("uninstall")
+    p = rsub.add_parser("uninstall", help="Удалить управляемую копию Lua из каталога JARVIS")
     p.add_argument("name")
+    p.add_argument("--version", dest="version_spec", default="", help="Версия управляемой копии")
+    p.add_argument("--yes", action="store_true", help="Явное согласие на удаление")
+    p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_runtime_uninstall)
+
+    p = rsub.add_parser("select", help="Выбрать активную версию Lua")
+    p.add_argument("name")
+    p.add_argument("--version", dest="version_spec", default="", help="Управляемая версия")
+    p.add_argument("--path", default="", help="Путь к бинарнику Lua 5.4+")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_runtime_select)
 
     return parser
 
