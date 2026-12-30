@@ -13,7 +13,7 @@ The implementation uses the official MCP Python SDK (package mcp). It does not i
 
 On first MCP use, JARVIS downloads the full application YAML configuration directly from the repository's main branch:
 
-https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/config/config.yaml
+https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/config.yaml
 
 It saves a separate file for the current OS user:
 
