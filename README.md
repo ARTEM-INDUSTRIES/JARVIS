@@ -383,3 +383,8 @@ Contributions, bug reports, and suggestions are welcome. Before opening a pull r
 ## License
 
 This project is distributed under the license in [`LICENSE`](LICENSE).
+
+
+## MCP Client
+
+JARVIS can connect to trusted third-party MCP servers as a client over STDIO and Streamable HTTP. It does not expose an MCP server. See [MCP Client configuration and usage](docs/mcp-client.md).
