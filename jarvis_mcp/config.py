@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import yaml
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$")
-_ENV_RE = re.compile(r"\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
+_ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 class MCPConfigError(ValueError):
