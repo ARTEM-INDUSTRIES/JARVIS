@@ -9,12 +9,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/artem-industries/jarvis/cmd/jarvis/cli_commands"
 	"github.com/artem-industries/jarvis/internal/config"
 	"github.com/artem-industries/jarvis/internal/ollama"
 	"github.com/artem-industries/jarvis/internal/todo"
 )
 
 func main() {
+	// Route plugin/runtime commands to the shared Python SDK before parsing Go flags.
+	if handled, code := clicommands.Dispatch(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+
 	configPath := flag.String("config", "config.yaml", "path to the existing Jarvis YAML configuration")
 	check := flag.Bool("check", false, "validate configuration and exit")
 	flag.Parse()
