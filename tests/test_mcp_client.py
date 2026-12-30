@@ -19,6 +19,18 @@ class MCPConfigTests(unittest.TestCase):
     def test_empty_config_has_no_servers(self):
         self.assertEqual(self._load("mcp:\n  servers: {}\n"), {})
 
+    def test_standalone_mcp_yaml_is_supported(self):
+        configs = self._load(
+            """servers:
+  github:
+    transport: streamable_http
+    enabled: false
+    url: https://example.com/mcp
+"""
+        )
+        self.assertIn("github", configs)
+        self.assertFalse(configs["github"].enabled)
+
     def test_stdio_is_disabled_by_default(self):
         configs = self._load(
             "mcp:\n  servers:\n    local:\n      transport: stdio\n      command: npx\n"

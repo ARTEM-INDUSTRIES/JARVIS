@@ -68,6 +68,4 @@ news:
     - https://www.vesti.ru/vesti.rss
     - https://trashbox.ru/feed/news/
 
-# Outbound MCP client connections. Servers are not started unless enabled is true.
-mcp:
-  servers: {}
+# MCP connections are stored separately in the user's private mcp.yaml.

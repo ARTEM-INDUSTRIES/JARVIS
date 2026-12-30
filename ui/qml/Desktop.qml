@@ -721,7 +721,7 @@ ApplicationWindow {
 
 
                 Text { text: "MCP SERVERS"; color: "#76DDEB"; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1.4 }
-                Text { text: "Подключай внешние инструменты через MCP. Конфигурация сохраняется в пользовательский config.yaml."; color: "#8EAABB"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { text: "Подключай внешние инструменты через MCP. Конфигурация сохраняется отдельно в пользовательский mcp.yaml."; color: "#8EAABB"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Button {
                     Layout.fillWidth: true
                     text: "ОБНОВИТЬ СПИСОК MCP"
@@ -786,7 +786,7 @@ ApplicationWindow {
                 }
                 Text {
                     visible: mcpTransport.currentIndex === 1
-                    text: "Токен необязателен. Если указан, он сохраняется в системном хранилище, а не в config.yaml. Для HTTP применяется заголовок Authorization: Bearer."
+                    text: "Токен необязателен. Если указан, он сохраняется в системном хранилище, а не в mcp.yaml. Для HTTP применяется заголовок Authorization: Bearer."
                     color: "#7896A8"; font.pixelSize: 9; wrapMode: Text.WordWrap; Layout.fillWidth: true
                 }
                 Button {
