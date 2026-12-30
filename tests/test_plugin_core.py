@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -30,12 +31,16 @@ class PluginTestBase(unittest.TestCase):
         self.mgr = PluginManager()
 
     def tearDown(self):
-        self._env_patch.stop()
-        self._tmp.cleanup()
+        try:
+            self.mgr.close()
+        finally:
+            self._env_patch.stop()
+            self._tmp.cleanup()
 
     def _write_project(self, dirname: str, plugin_id: str, code: str, *,
                        permissions: list[str] | None = None, runtime: str = "lua",
-                       extra: dict[str, str] | None = None) -> Path:
+                       extra: dict[str, str] | None = None,
+                       lua_version: str = "5.4", hooks: dict[str, str] | None = None) -> Path:
         import yaml
 
         proj = self.tmp / dirname
@@ -48,10 +53,11 @@ class PluginTestBase(unittest.TestCase):
             "description": "test plugin",
             "author": "tests",
             "type": "custom",
-            "runtime": {"name": runtime, "version": "5.4" if runtime == "lua" else ""},
+            "runtime": {"name": runtime, "version": lua_version if runtime == "lua" else ""},
             "entry": entry,
             "permissions": permissions or [],
             "dependencies": [],
+            "hooks": hooks or {},
         }
         (proj / "manifest.yaml").write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
         (proj / entry).write_text(code, encoding="utf-8")
@@ -216,6 +222,353 @@ class PermissionsAndPlatformTests(PluginTestBase):
                 self.mgr._install_from_git("https://github.com/owner/repo", self.tmp)
             with self.assertRaises(ManifestError):
                 DependencyResolver().fetch_github("https://github.com/owner/repo", "HEAD")
+
+
+@unittest.skipUnless(LuaRuntime().is_available()[0], "Lua 5.4+ не установлен в системе")
+class LuaPersistentLifecycleTests(PluginTestBase):
+    def _lua_runtime(self) -> LuaRuntime:
+        return self.mgr.runtime_registry.get("lua")
+
+    def test_persistent_state_single_process_hooks_and_idempotent_lifecycle(self):
+        code = r'''
+local counter = 0
+local loads = 0
+function on_load(input)
+  loads = loads + 1
+  counter = 10
+  return {counter=counter, loads=loads}
+end
+function on_command(input)
+  counter = counter + tonumber((input or {}).delta or 1)
+  return {counter=counter, loads=loads}
+end
+function handle_ping(input)
+  return {pong=input.value, loads=loads}
+end
+function on_unload()
+  jarvis.log.warn("UNLOAD_MARKER")
+end
+'''
+        proj = self._write_project("life", "test.life", code, hooks={"custom_ping": "handle_ping"})
+        self.mgr.install(str(proj), grant_permissions=True)
+
+        s1 = self.mgr.start("test.life")
+        self.assertTrue(s1.ok, s1.error)
+        self.assertEqual(self.mgr.get_plugin("test.life")["status"], "running")
+        pid1 = s1.data["pid"]
+        self.assertTrue(platform_adapter.pid_is_running(pid1))
+
+        s2 = self.mgr.start("test.life")
+        self.assertTrue(s2.ok)
+        self.assertTrue(s2.data.get("already_running"))
+        self.assertEqual(s2.data["pid"], pid1)
+
+        for expected in (11, 12):
+            r = self.mgr.run("test.life", event="command", payload={"delta": 1})
+            self.assertTrue(r.ok, r.error)
+            self.assertEqual(r.data["pid"], pid1)
+            self.assertEqual(r.data["value"]["counter"], expected)
+            self.assertEqual(r.data["value"]["loads"], 1)
+
+        r_hook = self.mgr.run("test.life", event="custom_ping", payload={"value": "мяу 🚀"})
+        self.assertTrue(r_hook.ok, r_hook.error)
+        self.assertEqual(r_hook.data["value"], {"pong": "мяу 🚀", "loads": 1})
+        self.assertEqual(r_hook.data["pid"], pid1)
+
+        # stop is graceful, on_unload runs once, repeated stop does not spawn a new process
+        stop1 = self.mgr.stop("test.life")
+        self.assertTrue(stop1.ok, stop1.error)
+        self.assertFalse(platform_adapter.pid_is_running(pid1))
+        self.assertFalse(self._lua_runtime().is_running("test.life"))
+        self.assertEqual(self.mgr.get_plugin("test.life")["status"], "stopped")
+        logs = [ln for ln in self.mgr.get_logs("test.life", limit=500) if "UNLOAD_MARKER" in ln]
+        self.assertEqual(len(logs), 1)
+
+        stop2 = self.mgr.stop("test.life")
+        self.assertTrue(stop2.ok)
+        self.assertFalse(self._lua_runtime().is_running("test.life"))
+
+        # restart creates a fresh OS process with clean Lua state
+        s3 = self.mgr.restart("test.life")
+        self.assertTrue(s3.ok, s3.error)
+        pid2 = s3.data["pid"]
+        self.assertNotEqual(pid1, pid2)
+        self.assertEqual(s3.data["value"]["loads"], 1)
+        r_after = self.mgr.run("test.life", event="command", payload={"delta": 5})
+        self.assertEqual(r_after.data["value"], {"counter": 15, "loads": 1})
+
+        # run(event="unload") also terminates the live process
+        ru = self.mgr.run("test.life", event="unload")
+        self.assertTrue(ru.ok)
+        self.assertFalse(self._lua_runtime().is_running("test.life"))
+        self.assertFalse(platform_adapter.pid_is_running(pid2))
+        self.assertEqual(self.mgr.get_plugin("test.life")["status"], "stopped")
+
+    def test_lazy_start_runs_on_load_once_and_terminate_stops_process(self):
+        code = r'''
+local inited = false
+local n = 0
+function on_load() inited = true; n = 100; return "loaded" end
+function on_command(input)
+  if input.mode == "quit" then jarvis.terminate("bye") end
+  n = n + 1
+  return {inited=inited, n=n}
+end
+'''
+        proj = self._write_project("lazy", "test.lazy", code)
+        self.mgr.install(str(proj), grant_permissions=True)
+        r1 = self.mgr.run("test.lazy", event="command", payload={})
+        self.assertTrue(r1.ok, r1.error)
+        self.assertEqual(r1.data["value"], {"inited": True, "n": 101})
+        pid = r1.data["pid"]
+        self.assertEqual(self.mgr.get_plugin("test.lazy")["status"], "running")
+
+        rq = self.mgr.run("test.lazy", event="command", payload={"mode": "quit"})
+        self.assertTrue(rq.ok, rq.error)
+        self.assertTrue(rq.data.get("terminated"))
+        self.assertFalse(self._lua_runtime().is_running("test.lazy"))
+        self.assertFalse(platform_adapter.pid_is_running(pid))
+        self.assertEqual(self.mgr.get_plugin("test.lazy")["status"], "stopped")
+
+    def test_permissions_checked_on_every_syscall_and_live_revocation(self):
+        code = r'''
+function on_command(input)
+  if input and input.probe_job then
+    local ok_j, err_j = pcall(function() return jarvis.job.run({"echo", "j"}) end)
+    return {job_ok=ok_j, job_err=tostring(err_j or "")}
+  end
+  local ok, err = pcall(function() return jarvis.ui.show("ping") end)
+  return {allowed=ok, err=tostring(err or "")}
+end
+'''
+        proj = self._write_project("perm", "test.perm", code, permissions=["ui.show", "job.run"])
+        self.mgr.install(str(proj), grant_permissions=False)
+        self.mgr.set_granted_permissions("test.perm", ["ui.show"])
+        self.mgr.start("test.perm")
+        pid = self._lua_runtime()._sessions["test.perm"].proc.pid
+
+        r1 = self.mgr.run("test.perm", event="command")
+        self.assertTrue(r1.data["value"]["allowed"], r1.data)
+        # manifest allows job.run, but it was NOT granted -> denied on live syscall
+        rj = self.mgr.run("test.perm", event="command", payload={"probe_job": True})
+        self.assertFalse(rj.data["value"]["job_ok"])
+        self.assertIn("job.run", rj.data["value"]["job_err"])
+
+        # Revoke ui.show while the process is alive: next syscall must fail immediately.
+        self.mgr.set_granted_permissions("test.perm", [])
+        r2 = self.mgr.run("test.perm", event="command")
+        self.assertFalse(r2.data["value"]["allowed"])
+        self.assertIn("не разрешено", r2.data["value"]["err"])
+        self.assertEqual(r2.data["pid"], pid)
+
+        # Re-grant without restart: works in the same process again.
+        self.mgr.set_granted_permissions("test.perm", ["ui.show", "job.run", "system.shutdown"])
+        self.assertEqual(self.mgr.get_plugin("test.perm")["granted_permissions"], ["ui.show", "job.run"])
+        r3 = self.mgr.run("test.perm", event="command")
+        self.assertTrue(r3.data["value"]["allowed"])
+        self.assertEqual(r3.data["pid"], pid)
+        self.mgr.stop("test.perm")
+
+    def test_timeout_crash_between_and_during_events_and_recovery(self):
+        code = r'''
+local boots = 0
+function on_load() boots = boots + 1 end
+function on_command(input)
+  if input and input.hang then while true do end end
+  if input and input.spin then local x = 1; while true do x = x + 1 end end
+  return {ok=true, boots=boots}
+end
+'''
+        proj = self._write_project("crash", "test.crash", code)
+        self.mgr.install(str(proj), grant_permissions=True)
+
+        r_boot = self.mgr.run("test.crash", event="command", payload={})
+        self.assertTrue(r_boot.ok, r_boot.error)
+        rt = self._lua_runtime()
+
+        # 1) Handler timeout kills process tree and leaves status=error; next event recovers.
+        t0 = time.monotonic()
+        r_to = self.mgr.run("test.crash", event="command", payload={"hang": True}, timeout=1.0)
+        self.assertFalse(r_to.ok)
+        self.assertIn("Таймаут", r_to.error)
+        self.assertLess(time.monotonic() - t0, 8.0)
+        self.assertFalse(rt.is_running("test.crash"))
+        self.assertEqual(self.mgr.get_plugin("test.crash")["status"], "error")
+        r_rec = self.mgr.run("test.crash", event="command", payload={})
+        self.assertTrue(r_rec.ok, r_rec.error)
+
+        # 2) Unexpected SIGKILL between events is detected in background and marked error.
+        pid_bg = r_rec.data["pid"]
+        os.kill(pid_bg, 9)
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            if not rt.is_running("test.crash") and self.mgr.get_plugin("test.crash")["status"] == "error":
+                break
+            time.sleep(0.05)
+        self.assertFalse(rt.is_running("test.crash"))
+        info = self.mgr.get_plugin("test.crash")
+        self.assertEqual(info["status"], "error", info)
+        self.assertIn("заверш", info["last_error"])
+        r_after_bg = self.mgr.run("test.crash", event="command", payload={})
+        self.assertTrue(r_after_bg.ok, r_after_bg.error)
+        self.assertNotEqual(r_after_bg.data["pid"], pid_bg)
+
+        # 3) Process killed DURING a busy event aborts the event quickly (before 15s timeout).
+        pid_mid = r_after_bg.data["pid"]
+
+        def _kill_soon():
+            time.sleep(0.35)
+            try:
+                os.kill(pid_mid, 9)
+            except OSError:
+                pass
+
+        t_kill = threading.Timer(0.0, _kill_soon)
+        t_kill.start()
+        t0 = time.monotonic()
+        r_mid = self.mgr.run("test.crash", event="command", payload={"spin": True}, timeout=15.0)
+        t_kill.join(timeout=2.0)
+        self.assertFalse(r_mid.ok)
+        self.assertLess(time.monotonic() - t0, 4.0)
+        self.assertFalse(rt.is_running("test.crash"))
+
+    def test_hung_on_unload_is_killed_and_stop_succeeds(self):
+        code = "function on_command() return 1 end\nfunction on_unload() while true do end end\n"
+        proj = self._write_project("hungun", "test.hungun", code)
+        self.mgr.install(str(proj), grant_permissions=True)
+        r = self.mgr.run("test.hungun", event="command")
+        self.assertTrue(r.ok, r.error)
+        pid = r.data["pid"]
+        t0 = time.monotonic()
+        res = self.mgr.stop("test.hungun", timeout=4.0)
+        elapsed = time.monotonic() - t0
+        self.assertTrue(res.ok)
+        self.assertFalse(platform_adapter.pid_is_running(pid))
+        self.assertEqual(self.mgr.get_plugin("test.hungun")["status"], "stopped")
+        self.assertLess(elapsed, 6.5)
+
+    def test_stdout_stderr_logging_json_controls_load_t_and_cleanup(self):
+        code = r'''
+function on_command()
+  print("hello-print", 123)
+  jarvis.log.info("bridge-info-line")
+  if warn then warn("@on"); warn("stderr-warn-line") end
+  local dumped = string.dump(function() return 1 end)
+  local loaded_bin = load(dumped)
+  local loaded_txt = load("return 40 + 2")
+  local ctrl = string.char(0, 8, 12, 7) .. "ok\n\"\\"
+  return {ctrl=ctrl, bin_blocked=(loaded_bin == nil), txt_val=loaded_txt(),
+          sp_nil=(package.searchpath == nil), debug_nil=(debug == nil)}
+end
+'''
+        tmp_root = Path(tempfile.gettempdir())
+        shims_before = set(tmp_root.glob("jarvis_shim_*.lua"))
+        proj = self._write_project("io", "test.io", code)
+        self.mgr.install(str(proj), grant_permissions=True)
+        r = self.mgr.run("test.io", event="command")
+        self.assertTrue(r.ok, r.error)
+        self.assertIn("hello-print\t123", r.output)
+        val = r.data["value"]
+        self.assertEqual(val["ctrl"], "\x00\x08\x0c\x07ok\n\"\\")
+        self.assertTrue(val["bin_blocked"])
+        self.assertEqual(val["txt_val"], 42)
+        self.assertTrue(val["sp_nil"] and val["debug_nil"])
+
+        # stderr is collected asynchronously by reader thread -> poll briefly
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            joined = "\n".join(self.mgr.get_logs("test.io", limit=500))
+            if "stderr-warn-line" in joined and "bridge-info-line" in joined and "hello-print" in joined:
+                break
+            time.sleep(0.05)
+        log_file = storage.plugin_logs_dir("test.io") / "plugin.log"
+        disk_log = log_file.read_text(encoding="utf-8")
+        for needle in ("hello-print", "bridge-info-line", "stderr-warn-line"):
+            self.assertIn(needle, disk_log)
+        self.assertNotIn("[stderr]", r.error)
+        self.mgr.stop("test.io")
+        shims_after = set(tmp_root.glob("jarvis_shim_*.lua"))
+        self.assertEqual(shims_before, shims_after)
+        self.assertFalse((storage.plugin_data_dir("test.io") / "runtime.json").exists())
+
+    def test_version_check_uninstall_disable_close_and_orphan_reap(self):
+        from jarvis_plugins.manifest import parse_manifest
+
+        parse_manifest({"name": "v", "id": "local.vtest", "version": "1.0.0",
+                        "runtime": {"name": "lua", "version": ">=5.5"}})
+        with self.assertRaises(ManifestError):
+            parse_manifest({"name": "v", "id": "local.vtest", "version": "1.0.0",
+                            "runtime": {"name": "lua", "version": "5.3"}})
+
+        rt = self._lua_runtime()
+        proj = self._write_project("ver", "test.ver", "function on_command() return 1 end", lua_version=">=5.4")
+        self.mgr.install(str(proj), grant_permissions=True)
+        self.assertTrue(rt.check_version("5.4")[0])
+
+        # Require unavailable Lua version -> clean error, no process spawned
+        rt2 = LuaRuntime()
+        rt2._lua_bin = "/usr/bin/lua"
+        rt2._lua_ver = (5, 4, 3)
+        self.assertTrue(rt2.check_version(">=5.4")[0])
+        self.assertFalse(rt2.check_version("5.5")[0])
+        with mock.patch.object(rt, "check_version", return_value=(False, "Плагину требуется Lua >= 5.9")):
+            rv = self.mgr.run("test.ver", event="command")
+        self.assertFalse(rv.ok)
+        self.assertIn("Lua >= 5.9", rv.error)
+        self.assertFalse(rt.is_running("test.ver"))
+
+        # disable stops live process
+        self.mgr.start("test.ver")
+        self.mgr.set_enabled("test.ver", False)
+        self.assertFalse(rt.is_running("test.ver"))
+        self.assertEqual(self.mgr.get_plugin("test.ver")["status"], "disabled")
+
+        # uninstall stops live process before deleting files
+        self.mgr.start("test.ver")
+        self.assertTrue(self.mgr.uninstall("test.ver"))
+        self.assertFalse(rt.is_running("test.ver"))
+
+        # orphan pid file cleanup (simulating host crash where child survived)
+        orphan_lua = self.tmp / "jarvis_shim_orphan_test.lua"
+        orphan_lua.write_text("while true do end\n", encoding="utf-8")
+        import subprocess as _sp
+        proc = _sp.Popen(["lua", str(orphan_lua)], start_new_session=True,
+                         stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+        try:
+            pid_file = storage.plugin_data_dir("test.orphan") / "runtime.json"
+            pid_file.parent.mkdir(parents=True, exist_ok=True)
+            pid_file.write_text(json.dumps({"pid": proc.pid, "plugin_id": "test.orphan"}), encoding="utf-8")
+            reaped = rt._reap_orphan(storage.plugin_data_dir("test.orphan"), "test.orphan")
+            self.assertEqual(reaped, proc.pid)
+            proc.wait(timeout=3)
+            self.assertFalse(platform_adapter.pid_is_running(proc.pid))
+            self.assertFalse(pid_file.exists())
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=3)
+            orphan_lua.unlink(missing_ok=True)
+
+        # close() stops all running plugins owned by this manager
+        proj2 = self._write_project("ver2", "test.ver2", "function on_command() return 1 end")
+        self.mgr.install(str(proj2), grant_permissions=True)
+        self.mgr.start("test.ver2")
+        self.assertTrue(rt.is_running("test.ver2"))
+        self.mgr.close()
+        self.assertFalse(rt.is_running("test.ver2"))
+
+    def test_cli_run_cleans_up_persistent_session_on_exit(self):
+        proj = self._write_project("clirun", "local.clirun", "function on_command(i) return 'got:' .. tostring(i.input) end")
+        self.mgr.install(str(proj), grant_permissions=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cli.main(["plugin", "run", "local.clirun", "--event", "command", "--input", "hi"])
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertIn("got:hi", out.getvalue())
+        # CLI command manager closed its sessions in finally -> no live runtime for this plugin
+        import subprocess as _sp
+        check = _sp.run(["pgrep", "-f", "jarvis_shim_"], capture_output=True, text=True)
+        self.assertEqual(check.returncode, 1, check.stdout)
 
 
 if __name__ == "__main__":

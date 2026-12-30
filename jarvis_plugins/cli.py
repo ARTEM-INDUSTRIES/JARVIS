@@ -23,8 +23,14 @@ def _print(data: object) -> None:
         print(data)
 
 
+_MAIN_MANAGERS: list[PluginManager] | None = None
+
+
 def _manager() -> PluginManager:
-    return PluginManager()
+    mgr = PluginManager()
+    if _MAIN_MANAGERS is not None:
+        _MAIN_MANAGERS.append(mgr)
+    return mgr
 
 
 def cmd_plugin_init(args: argparse.Namespace) -> int:
@@ -94,7 +100,10 @@ def cmd_plugin_run(args: argparse.Namespace) -> int:
             print(result.output)
         if result.error:
             print(result.error, file=sys.stderr)
-        if result.message and not result.output:
+        val = (result.data or {}).get("value")
+        if result.ok and val is not None:
+            _print(val)
+        elif result.message and not result.output:
             print(result.message)
         return 0 if result.ok else 1
     finally:
@@ -211,6 +220,16 @@ def cmd_plugin_stop(args: argparse.Namespace) -> int:
         print(res.error or "Ошибка остановки", file=sys.stderr)
         return 1
     print(res.message or "Остановлен")
+    return 0
+
+
+def cmd_plugin_restart(args: argparse.Namespace) -> int:
+    mgr = _manager()
+    res = mgr.restart(args.id)
+    if not res.ok:
+        print(res.error or "Ошибка перезапуска", file=sys.stderr)
+        return 1
+    print(res.message or "Перезапущен")
     return 0
 
 
@@ -482,13 +501,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id")
     p.set_defaults(func=cmd_plugin_disable)
 
-    p = psub.add_parser("start", help="Запустить плагин")
+    p = psub.add_parser("start", help="Запустить плагин (постоянный процесс живёт, пока запущен хост JARVIS)")
     p.add_argument("id")
     p.set_defaults(func=cmd_plugin_start)
 
     p = psub.add_parser("stop", help="Остановить плагин")
     p.add_argument("id")
     p.set_defaults(func=cmd_plugin_stop)
+
+    p = psub.add_parser("restart", help="Перезапустить плагин (новый процесс и чистое состояние Lua)")
+    p.add_argument("id")
+    p.set_defaults(func=cmd_plugin_restart)
 
     p = psub.add_parser("logs", help="Показать логи плагина")
     p.add_argument("id")
@@ -551,6 +574,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "runtime" and not getattr(args, "runtime_cmd", None):
         parser.parse_args(["runtime", "--help"])
         return 0
+    global _MAIN_MANAGERS
+    prev_managers = _MAIN_MANAGERS
+    _MAIN_MANAGERS = []
     try:
         return int(args.func(args))
     except (ManifestError, UnsupportedPlatformError) as exc:
@@ -559,6 +585,13 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("Прервано", file=sys.stderr)
         return 130
+    finally:
+        managers, _MAIN_MANAGERS = _MAIN_MANAGERS, prev_managers
+        for mgr in (managers or [])[::-1]:
+            try:
+                mgr.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

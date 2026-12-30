@@ -32,13 +32,36 @@ class RuntimeResult:
 
 class PluginRuntime:
     name = "base"
+    is_persistent = False
+    logs_live = False
 
     def is_available(self) -> tuple[bool, str]:
         raise NotImplementedError
 
+    def is_running(self, plugin_id: str) -> bool:
+        return False
+
     def run(self, context: PluginContext, *, event: str = "load", payload: dict[str, Any] | None = None,
             timeout: float = 30.0) -> RuntimeResult:
         raise NotImplementedError
+
+    def start(self, context: PluginContext, *, payload: dict[str, Any] | None = None,
+              timeout: float = 30.0) -> RuntimeResult:
+        return self.run(context, event="load", payload=payload, timeout=timeout)
+
+    def stop(self, context: PluginContext | str, *, timeout: float = 5.0) -> RuntimeResult:
+        return RuntimeResult(True, message="Остановлен")
+
+    def restart(self, context: PluginContext, *, payload: dict[str, Any] | None = None,
+                timeout: float = 30.0) -> RuntimeResult:
+        self.stop(context, timeout=min(5.0, timeout))
+        return self.start(context, payload=payload, timeout=timeout)
+
+    def stop_all(self, *, timeout: float = 5.0) -> None:
+        return None
+
+    def kill_all(self) -> None:
+        return None
 
 
 class RunningPlugin:

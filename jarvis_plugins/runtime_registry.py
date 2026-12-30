@@ -29,14 +29,14 @@ class RuntimeRegistry:
             "wasm": WasmRuntime(),
         }
         self._titles = {
-            "lua": "Lua 5.4",
+            "lua": "Lua 5.4+",
             "python": "Python 3.x",
             "node": "Node.js",
             "ruby": "Ruby 3.x",
             "wasm": "WebAssembly",
         }
         self._hints = {
-            "lua": "Установите Lua 5.4 через системный пакетный менеджер (например pacman -S lua).",
+            "lua": "Установите Lua 5.4+ (5.4 или 5.5) через системный пакетный менеджер (например pacman -S lua).",
             "python": "Установите Python 3.x с python.org или через пакетный менеджер ОС.",
             "node": "Установите Node.js LTS с nodejs.org или через пакетный менеджер ОС.",
             "ruby": "Установите Ruby 3.x с ruby-lang.org или через пакетный менеджер ОС.",

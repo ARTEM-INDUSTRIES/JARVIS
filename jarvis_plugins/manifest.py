@@ -28,7 +28,7 @@ PERMISSIONS = {
 SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$")
 ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$")
 RUNTIME_VERSION_HINTS = {
-    "lua": re.compile(r"^5\.4(\.|$)"),
+    "lua": re.compile(r"^(>=\s*)?5\.[45](\.\d+)?$"),
     "python": re.compile(r"^3(\.|$)"),
     "node": re.compile(r"^(18|20|22|24|25|26)(\.|$)"),
     "ruby": re.compile(r"^3(\.|$)"),

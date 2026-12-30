@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -96,6 +97,57 @@ def plugin_popen_kwargs(*, isolate: bool = True, memory_limit_mb: int | None = 5
                 pass
         kwargs["preexec_fn"] = _limits
     return kwargs
+
+
+def pid_is_running(pid: int) -> bool:
+    if pid is None or int(pid) <= 1:
+        return False
+    pid = int(pid)
+    if pid == os.getpid():
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # SYNCHRONIZE
+            if handle:
+                ctypes.windll.kernel32.CloseHandle(handle)
+                return True
+            return False
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def kill_pid_tree(pid: int, *, timeout: float = 2.0) -> None:
+    """Terminate a process group/tree by PID (used to reap orphaned plugin runtimes)."""
+    pid = int(pid or 0)
+    if pid <= 1 or pid == os.getpid():
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, timeout=timeout)
+        except Exception:
+            pass
+        return
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except Exception:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+    deadline = time.monotonic() + max(0.2, float(timeout))
+    while time.monotonic() < deadline and pid_is_running(pid):
+        time.sleep(0.05)
 
 
 def kill_process_tree(proc: subprocess.Popen | None, *, timeout: float = 2.0) -> None:

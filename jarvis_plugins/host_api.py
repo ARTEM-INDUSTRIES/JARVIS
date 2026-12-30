@@ -59,7 +59,9 @@ class JarvisHostAPI:
                  shutdown_execute_callback: Callable[[], Any] | None = None,
                  log_callback: Callable[[str, str, str], Any] | None = None,
                  event_publish_callback: Callable[[str, str, dict[str, Any]], Any] | None = None,
-                 event_subscribe_callback: Callable[[str, str], Any] | None = None):
+                 event_subscribe_callback: Callable[[str, str], Any] | None = None,
+                 context_updater: Callable[[Any], None] | None = None):
+        self.context_updater = context_updater
         self.ui_callback = ui_callback
         self.speak_callback = speak_callback
         self.command_register_callback = command_register_callback
@@ -120,7 +122,9 @@ class JarvisHostAPI:
         return self._safe_data_path(context, relative)
 
     def handle_call(self, context: PluginContext, method: str, params: dict[str, Any]) -> Any:
-        params = params or {}
+        params = params if isinstance(params, dict) else {}
+        if self.context_updater is not None:
+            self.context_updater(context)
 
         # ---------------- logging / core ----------------
         if method == "log.write":

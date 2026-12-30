@@ -90,9 +90,47 @@ class PluginManager:
             shutdown_confirm_callback=shutdown_confirm_callback,
             event_publish_callback=event_publish_callback,
             log_callback=self._on_log,
+            context_updater=self._refresh_context,
         )
+        for name in ("lua", "python", "node", "ruby", "wasm"):
+            rt = self.runtime_registry.get(name)
+            if rt is not None and hasattr(rt, "set_callbacks"):
+                rt.set_callbacks(exit_callback=self._on_runtime_exit)
         self._registered_commands: dict[str, str] = {}  # command_name -> plugin_id
         self._load_state()
+
+    def _is_persistent_runtime(self, runtime_name: str) -> bool:
+        rt = self.runtime_registry.get(runtime_name)
+        return bool(rt is not None and getattr(rt, "is_persistent", False))
+
+    def _refresh_context(self, context: PluginContext) -> None:
+        """Refresh effective permissions and config on EVERY syscall of a running plugin."""
+        if not isinstance(context.manifest, PluginManifest):
+            return
+        with self._lock:
+            st = dict(self._state.get("plugins", {}).get(context.plugin_id) or {})
+            cfg = dict((self._state.get("config", {}) or {}).get(context.plugin_id) or {})
+        context.permissions = set(_filter_permissions(context.manifest.permissions, st.get("granted_permissions")))
+        context.config = cfg
+
+    def _on_runtime_exit(self, plugin_id: str, reason: str, intentional: bool) -> None:
+        with self._lock:
+            st = self._plugin_state(plugin_id)
+            self._running.pop(plugin_id, None)
+            if intentional:
+                st["status"] = "stopped"
+                if not reason:
+                    st["last_error"] = ""
+                else:
+                    st["last_error"] = reason
+            else:
+                st["status"] = "error"
+                st["last_error"] = reason or "Процесс runtime аварийно завершился"
+        self._save_state()
+        if intentional:
+            self._log(plugin_id, "info", reason or "Плагин остановлен")
+        else:
+            self._log(plugin_id, "error", f"Аварийное завершение runtime: {reason or 'неизвестная причина'}")
 
     # ---------------- state ----------------
     def _load_state(self) -> None:
@@ -114,11 +152,12 @@ class PluginManager:
             self._state = {"plugins": {}, "config": {}}
 
     def _save_state(self) -> None:
-        path = storage.state_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self._state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        with self._lock:
+            path = storage.state_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(self._state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            tmp.replace(path)
 
     def _plugin_state(self, plugin_id: str) -> dict[str, Any]:
         plugins = self._state.setdefault("plugins", {})
@@ -412,6 +451,12 @@ class PluginManager:
 
     def uninstall(self, plugin_id: str) -> bool:
         plugin_id = str(plugin_id).strip()
+        existing = self.get_plugin(plugin_id)
+        runtime_name = (existing or {}).get("runtime", "lua")
+        with self._lock:
+            was_running = plugin_id in self._running
+        if self._is_persistent_runtime(runtime_name) or was_running:
+            self.stop(plugin_id)
         install_dir = storage.installed_plugins_dir() / storage.sanitize_id(plugin_id)
         # find actual by manifest if exists
         target_id = plugin_id
@@ -449,6 +494,13 @@ class PluginManager:
         return removed
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> dict[str, Any]:
+        if not enabled:
+            plugin = self.get_plugin(plugin_id)
+            rt_name = (plugin or {}).get("runtime", "lua")
+            if self._is_persistent_runtime(rt_name) or plugin_id in self._running:
+                rt = self.runtime_registry.get(rt_name)
+                if plugin_id in self._running or (rt is not None and rt.is_running(plugin_id)):
+                    self.stop(plugin_id)
         st = self._plugin_state(plugin_id)
         st["enabled"] = bool(enabled)
         st["status"] = "enabled" if enabled else "disabled"
@@ -492,9 +544,13 @@ class PluginManager:
             return RuntimeResult(False, error=f"Runtime {manifest.runtime_name} недоступен: {detail}")
 
         context = self._context_for(manifest)
-        self._log(manifest.id, "info", f"Запуск события {event}")
-        self._plugin_state(manifest.id)["status"] = "running"
-        self._save_state()
+        persistent = bool(getattr(runtime, "is_persistent", False))
+        logs_live = bool(getattr(runtime, "logs_live", False))
+        if not persistent or event in ("load", "unload"):
+            self._log(manifest.id, "info", f"Событие {event}: запуск")
+        if not persistent:
+            self._plugin_state(manifest.id)["status"] = "running"
+            self._save_state()
         merged_payload = {"plugin_id": manifest.id, "name": manifest.name, "type": manifest.type}
         merged_payload.update(payload or {})
         try:
@@ -503,6 +559,34 @@ class PluginManager:
             result = RuntimeResult(False, error=str(exc))
 
         st = self._plugin_state(manifest.id)
+        if persistent:
+            try:
+                live = bool(runtime.is_running(manifest.id))
+            except Exception:
+                live = False
+            if live and manifest.id not in self._running:
+                self._running[manifest.id] = {"runtime": manifest.runtime_name, "pid_since": time.time()}
+            elif not live:
+                self._running.pop(manifest.id, None)
+            if result.ok:
+                st["last_error"] = ""
+                st["status"] = "stopped" if (event == "unload" or not live) else "running"
+                if event in ("load", "unload"):
+                    self._log(manifest.id, "info", result.message or st["status"])
+            else:
+                if result.data.get("stopped") or result.data.get("terminated") or st.get("status") == "stopped":
+                    st["status"] = "stopped"
+                    st["last_error"] = ""
+                else:
+                    st["status"] = "error"
+                    st["last_error"] = result.error or result.message or "Ошибка выполнения"
+                    self._log(manifest.id, "error", st["last_error"])
+                    if result.output and not logs_live:
+                        for line in result.output.splitlines()[-30:]:
+                            self._log(manifest.id, "info", line)
+            self._save_state()
+            return result
+
         if result.ok:
             st["status"] = "ok"
             st["last_error"] = ""
@@ -520,26 +604,49 @@ class PluginManager:
         self._save_state()
         return result
 
-    def start(self, plugin_id: str) -> RuntimeResult:
+    def start(self, plugin_id: str, *, timeout: float = 30.0) -> RuntimeResult:
         plugin = self.get_plugin(plugin_id)
         if not plugin:
             return RuntimeResult(False, error=f"Плагин не найден: {plugin_id}")
         self.set_enabled(plugin_id, True)
-        return self.run(plugin_id, event="load", payload={"action": "start"})
+        return self.run(plugin_id, event="load", payload={"action": "start"}, timeout=timeout)
 
-    def stop(self, plugin_id: str) -> RuntimeResult:
-        # For process-style runtimes we just emit unload.
+    def stop(self, plugin_id: str, *, timeout: float = 5.0) -> RuntimeResult:
         plugin = self.get_plugin(plugin_id)
         if not plugin:
             return RuntimeResult(False, error=f"Плагин не найден: {plugin_id}")
-        res = self.run(plugin_id, event="unload", payload={"action": "stop"}, timeout=5.0)
-        self._plugin_state(plugin_id)["status"] = "stopped"
+        res = self.run(plugin_id, event="unload", payload={"action": "stop"}, timeout=timeout)
+        st = self._plugin_state(plugin_id)
+        st["status"] = "stopped"
+        self._running.pop(plugin_id, None)
         self._save_state()
         return res
 
+    def restart(self, plugin_id: str, *, timeout: float = 30.0) -> RuntimeResult:
+        plugin = self.get_plugin(plugin_id)
+        if not plugin:
+            return RuntimeResult(False, error=f"Плагин не найден: {plugin_id}")
+        self.stop(plugin_id, timeout=min(5.0, timeout))
+        return self.start(plugin_id, timeout=timeout)
+
     def reload(self, plugin_id: str) -> RuntimeResult:
-        self.stop(plugin_id)
-        return self.start(plugin_id)
+        return self.restart(plugin_id)
+
+    def close(self) -> None:
+        """Stop all live runtime processes owned by this manager (idempotent)."""
+        for name in ("lua", "python", "node", "ruby", "wasm"):
+            rt = self.runtime_registry.get(name)
+            if rt is not None and hasattr(rt, "stop_all"):
+                try:
+                    rt.stop_all(timeout=3.0)
+                except Exception:
+                    pass
+
+    def __enter__(self) -> "PluginManager":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     # ---------------- config ----------------
     def get_config(self, plugin_id: str) -> dict[str, Any]:
