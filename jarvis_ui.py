@@ -20,7 +20,7 @@ from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
 from security_core import encrypt_path_auto, decrypt_vault_auto
-from jarvis_mcp import ensure_user_config, get_mcp_manager
+from jarvis_mcp import ensure_mcp_config, get_mcp_manager
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -320,9 +320,9 @@ class JarvisBackend(QObject):
 
     def _load_mcp_secret_env(self):
         """Load MCP credentials from the OS keyring into configured env placeholders."""
-        path = ensure_user_config()
+        path = ensure_mcp_config()
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        servers = ((data.get("mcp") or {}).get("servers") or {})
+        servers = (data.get("servers") or {})
         for server_id, server in servers.items():
             if not isinstance(server, dict):
                 continue
@@ -340,7 +340,7 @@ class JarvisBackend(QObject):
     def _get_mcp_manager(self):
         if self._mcp_manager is None:
             self._load_mcp_secret_env()
-            self._mcp_manager = get_mcp_manager(ensure_user_config())
+            self._mcp_manager = get_mcp_manager(ensure_mcp_config())
         return self._mcp_manager
 
     def _run_mcp_task(self, operation):
@@ -366,22 +366,22 @@ class JarvisBackend(QObject):
         self._run_mcp_task(lambda: self._get_mcp_manager().server_statuses())
 
     def _save_mcp_servers(self, servers):
-        path = ensure_user_config()
-        original = path.read_text(encoding="utf-8")
-        rendered = yaml.safe_dump({"mcp": {"servers": servers}}, allow_unicode=True, sort_keys=False)
-        lines = original.splitlines(keepends=True)
-        top_re = re.compile(r"^[^\s#][^:]*\s*:")
-        start = next((i for i, line in enumerate(lines) if re.match(r"^mcp\s*:", line.rstrip("\r\n"))), None)
-        if start is None:
-            if original and not original.endswith("\n"):
-                original += "\n"
-            updated = original + ("\n" if original and not original.endswith("\n\n") else "") + rendered
-        else:
-            end = next((i for i in range(start + 1, len(lines)) if top_re.match(lines[i])), len(lines))
-            updated = "".join(lines[:start]) + rendered + "".join(lines[end:])
+        """Atomically save only MCP server definitions to the user's mcp.yaml."""
+        path = ensure_mcp_config()
+        rendered = yaml.safe_dump({"servers": servers}, allow_unicode=True, sort_keys=False)
         temp = path.with_suffix(".yaml.tmp")
-        temp.write_text(updated, encoding="utf-8")
-        temp.replace(path)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(rendered)
+            try:
+                temp.chmod(0o600)
+            except OSError:
+                log.warning("Could not restrict permissions on MCP config temporary file")
+            os.replace(temp, path)
+        except Exception:
+            temp.unlink(missing_ok=True)
+            raise
         if self._mcp_manager is not None:
             self._load_mcp_secret_env()
             self._mcp_manager.reload_config()
@@ -396,9 +396,9 @@ class JarvisBackend(QObject):
         try:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,47}", name):
                 raise ValueError("ID сервера: 1–48 символов (латиница, цифры, . _ -).")
-            path = ensure_user_config()
+            path = ensure_mcp_config()
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            servers = ((data.get("mcp") or {}).get("servers") or {})
+            servers = (data.get("servers") or {})
             if name in servers:
                 raise ValueError("Сервер с таким ID уже существует.")
             if transport == "stdio":
@@ -424,7 +424,7 @@ class JarvisBackend(QObject):
                 raise ValueError("Неизвестный тип транспорта MCP.")
             servers[name] = entry
             self._save_mcp_servers(servers)
-            self._set_message("MCP-сервер добавлен. Секрет сохранён в системном хранилище." if secret else "MCP-сервер добавлен в локальный config.yaml.")
+            self._set_message("MCP-сервер добавлен. Секрет сохранён в системном хранилище." if secret else "MCP-сервер добавлен в локальный mcp.yaml.")
             self.refreshMCPServers()
             return True
         except Exception as exc:
@@ -451,9 +451,9 @@ class JarvisBackend(QObject):
     @Slot(str)
     def removeMCPServer(self, server_id):
         try:
-            path = ensure_user_config()
+            path = ensure_mcp_config()
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            servers = ((data.get("mcp") or {}).get("servers") or {})
+            servers = (data.get("servers") or {})
             if server_id not in servers:
                 return
             if self._mcp_manager is not None:
@@ -469,7 +469,7 @@ class JarvisBackend(QObject):
                         log.info("No stored MCP credential to remove for %s", server_id)
             self._save_mcp_servers(servers)
             self.refreshMCPServers()
-            self._set_message("MCP-сервер удалён из локального config.yaml.")
+            self._set_message("MCP-сервер удалён из локального mcp.yaml.")
         except Exception as exc:
             self._set_message("Не удалось удалить MCP-сервер: " + str(exc))
 
@@ -794,8 +794,7 @@ class JarvisBackend(QObject):
 
 def launch_qml(app, cfg, args):
     """Create the QML window and the existing Python Brain."""
-    os.environ.setdefault("JARVIS_CONFIG", str(Path(args.config).expanduser().resolve()))
-    app.setApplicationName("Jarvis")
+        app.setApplicationName("Jarvis")
     app.setOrganizationName("Jarvis")
     app.setQuitOnLastWindowClosed(True)
 
