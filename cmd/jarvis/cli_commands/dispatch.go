@@ -62,6 +62,12 @@ func findPython() (string, error) {
 			filepath.Join(cwd, ".venv", "Scripts", "python.exe"),
 		)
 	}
+	if root := findRepositoryRoot(); root != "" {
+		candidates = append(candidates,
+			filepath.Join(root, ".venv", "bin", "python"),
+			filepath.Join(root, ".venv", "Scripts", "python.exe"),
+		)
+	}
 	for _, name := range []string{"python3", "python"} {
 		if path, err := exec.LookPath(name); err == nil {
 			candidates = append(candidates, path)
