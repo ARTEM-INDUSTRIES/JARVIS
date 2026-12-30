@@ -387,4 +387,4 @@ This project is distributed under the license in [`LICENSE`](LICENSE).
 
 ## MCP Client
 
-JARVIS can connect to trusted third-party MCP servers as a client over STDIO and Streamable HTTP. It does not expose an MCP server. See [MCP Client configuration and usage](docs/mcp-client.md).
+JARVIS can connect to trusted third-party MCP servers as a client over STDIO and Streamable HTTP. It does not expose an MCP server. Each OS user gets a separate `mcp.yaml` copied from the repository template on first use; personal edits are kept outside the repository. See [MCP Client configuration and usage](docs/mcp-client.md).
