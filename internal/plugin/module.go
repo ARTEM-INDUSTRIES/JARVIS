@@ -52,7 +52,7 @@ func Build(source,output string) error {
  if _,err:=os.Stat(filepath.Join(root,filepath.FromSlash(m.Entry)));err!=nil{return fmt.Errorf("entry file: %w",err)}
  if output=="" {output=filepath.Join(root,"dist",safeName(m.Name)+"-"+safeName(m.Version)+".jarvis")}
  out,err:=filepath.Abs(output);if err!=nil{return err}
- if out==root||strings.HasPrefix(out,root+string(filepath.Separator)){return errors.New("output must be outside module source directory")}
+ distDir:=filepath.Join(root,"dist");if out==root||(strings.HasPrefix(out,root+string(filepath.Separator))&&!strings.HasPrefix(out,distDir+string(filepath.Separator))){return errors.New("output must be outside the source tree or inside its dist directory")}
  if err:=os.MkdirAll(filepath.Dir(out),0755);err!=nil{return err}
  f,err:=os.Create(out);if err!=nil{return err}
  ok:=false;defer func(){_ = f.Close();if !ok{_ = os.Remove(out)}}()
