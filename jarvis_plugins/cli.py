@@ -12,7 +12,7 @@ from platform_adapter import UnsupportedPlatformError, ensure_plugin_subprocess_
 
 from .manifest import ManifestError, dump_manifest, load_manifest
 from .manager import PluginManager
-from .package import build_package, init_plugin_project, validate_package
+from .package import build_package, init_plugin_project, validate_lua_entry_source, validate_package
 from .runtime_registry import RuntimeRegistry
 
 
@@ -70,6 +70,12 @@ def cmd_plugin_validate(args: argparse.Namespace) -> int:
         if not entry.exists():
             print(f"ОШИБКА: entry не найден: {entry}", file=sys.stderr)
             return 2
+        if manifest.runtime_name == "lua":
+            try:
+                validate_lua_entry_source(entry.read_text(encoding="utf-8"), entry_name=manifest.entry)
+            except (OSError, UnicodeError, ManifestError) as exc:
+                print(f"ОШИБКА: {exc}", file=sys.stderr)
+                return 2
         return 0
     manifest = validate_package(path)
     print(f"OK: пакет валиден ({manifest.id} {manifest.version})")

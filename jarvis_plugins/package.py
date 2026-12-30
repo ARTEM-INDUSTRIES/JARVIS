@@ -48,8 +48,8 @@ def validate_lua_entry_source(source: str, *, entry_name: str = "entry.lua") -> 
     """
     def declared(name: str) -> bool:
         patterns = (
-            rf"(?m)^\\s*function\\s+{re.escape(name)}\\s*\\(",
-            rf"(?m)^\\s*{re.escape(name)}\\s*=\\s*function\\s*\\(",
+            rf"(?m)^\s*function\s+{re.escape(name)}\s*\(",
+            rf"(?m)^\s*{re.escape(name)}\s*=\s*function\s*\(",
         )
         return any(re.search(pattern, source) for pattern in patterns)
 
@@ -276,7 +276,7 @@ def init_plugin_project(target_dir: Path, *, name: str, plugin_id: str, plugin_t
         "type": plugin_type,
         "runtime": {"name": runtime, "version": "5.4" if runtime == "lua" else ""},
         "entry": entry,
-        "permissions": ["ui.show", "storage.read", "storage.write"],
+        "permissions": ["ui.show", "voice.speak", "storage.read", "storage.write"],
         "dependencies": [],
     }
     parsed = parse_manifest(manifest)
