@@ -54,18 +54,39 @@ The Android build does not provide arbitrary shell access, desktop service contr
 
 ## Download and install
 
-Install JARVIS from the repository's current `main` branch with the command for your platform. The scripts download the source, install Python dependencies and the Russian Piper voice, and create a platform launcher. They do **not** install Ollama or download the language model.
+The installers support two source channels:
 
-**Linux (Fedora, Ubuntu, Arch and other distributions) / macOS**
+- **Stable (default):** installs the current `main` branch.
+- **Latest pre-release:** pass `--pre-release` to install the newest published GitHub Pre-release. Draft releases are ignored. If no pre-release is available, the installer stops with an error instead of silently installing stable.
+
+The scripts download the source, install Python dependencies and the Piper voices, and create a platform launcher. They do **not** install Ollama or download the language model.
+
+**Linux / macOS (Bash)**
+
+Stable:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.sh | bash
 ```
 
-On Linux, the installer supports automatic PortAudio installation through `pacman`, `apt-get`, or `dnf`; it may ask for `sudo`. On other distributions, install PortAudio with your package manager if it is missing. Python 3.11 or newer, `curl`, and `awk` are required. The script creates or updates `.venv`, installs Python dependencies, and downloads the wake-word and Piper voice models.
+Latest pre-release:
+```bash
+curl -fsSL https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.sh | bash -s -- --pre-release
+```
+
+When piping a script into Bash, use Bash's `-s` option to read the script from standard input. The `--` ends Bash's own options; everything after it is passed to the installer as arguments. The installer itself accepts `--pre-release` and `--help`.
+
+On Linux, the installer supports automatic PortAudio installation through `pacman`, `apt-get`, or `dnf`; it may ask for `sudo`. On other distributions, install PortAudio with your package manager if it is missing. Python 3.11 or newer, `curl`, and `awk` are required. The script creates or updates `.venv`, installs Python dependencies, and downloads the wake-word and Piper voice models. Python 3 is additionally required when resolving a pre-release.
 
 **Windows 10/11 — PowerShell**
+
+Stable (direct execution from the pipeline):
 ```powershell
 irm https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1 | iex
+```
+
+Latest pre-release:
+```powershell
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1'))) --pre-release
 ```
 
 The Windows installer requires **64-bit Python 3.11**. It first looks for an existing Python installation and can attempt a per-user installation through `winget`; otherwise, install Python 3.11 (64-bit) from [python.org](https://www.python.org/downloads/) and rerun the command. It creates a fresh virtual environment, installs dependencies, and downloads the voice and wake-word models. The Windows source installer is still being validated on different Windows configurations; if it fails, open an issue and include the full PowerShell error output.
