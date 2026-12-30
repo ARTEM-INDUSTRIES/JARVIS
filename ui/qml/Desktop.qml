@@ -494,6 +494,7 @@ ApplicationWindow {
 
     Popup {
         id: panel
+        objectName: "panel"
         property string page: "modules"
         modal: true
         focus: true
@@ -503,6 +504,11 @@ ApplicationWindow {
         padding: 20
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onOpened: {
+            if (page === "modules") {
+                jarvis.refreshPlugins()
+                jarvis.refreshRuntimes()
+                jarvis.refreshPluginLogs("")
+            }
             if (page === "settings") {
                 jarvis.refreshInputDevices()
                 jarvis.refreshModels()
@@ -633,77 +639,1067 @@ ApplicationWindow {
         }
     }
 
+    component ModuleButton: Button {
+        id: mbtn
+        property color bgColor: "#10202D"
+        property color borderColor: "#285168"
+        property color textColor: "#A8C6D5"
+        implicitHeight: 30
+        Layout.fillWidth: true
+        background: Rectangle {
+            radius: 7
+            color: mbtn.down ? "#1A4054" : (mbtn.enabled ? mbtn.bgColor : "#0C141D")
+            border.color: mbtn.enabled ? mbtn.borderColor : "#1B2B37"
+        }
+        contentItem: Text {
+            text: mbtn.text
+            color: mbtn.enabled ? mbtn.textColor : "#536D7B"
+            font.pixelSize: 9
+            font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+    }
+
     Component {
         id: modulesContent
-        ColumnLayout {
-            spacing: 13
-            Button {
-                Layout.fillWidth: true
-                text: "ОТКРЫТЬ TO-DO LIST"
-                onClicked: { jarvis.refreshTodoTasks(); todoWindow.show(); todoWindow.raise(); todoWindow.requestActivate() }
+        Item {
+            id: modulesRoot
+            objectName: "modulesRoot"
+            property int tab: 0
+            property string expandedPluginId: ""
+
+            function selectedSummary() {
+                const sel = String(jarvis.selectedPluginId || "")
+                const count = (jarvis.pluginLogs || []).length
+                if (!sel) return "Все модули · строк в журнале: " + count
+                const list = jarvis.plugins || []
+                for (let i = 0; i < list.length; i++) {
+                    if (String(list[i].id) === sel) {
+                        let s = list[i].name + " · " + list[i].status_label + " · прав " + list[i].granted_count + "/" + list[i].requested_count
+                        if (list[i].last_error) s += "\nПоследняя ошибка: " + list[i].last_error
+                        return s
+                    }
+                }
+                return sel + " · модуль не найден (удалён?)"
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 126
-                radius: 16
-                color: "#0C2535"
-                border.color: "#24556B"
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 7
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text { text: "MODULE ECOSYSTEM"; color: "#7FA9BC"; font.pixelSize: 9; font.letterSpacing: 1.8; Layout.fillWidth: true }
-                        Rectangle {
-                            radius: 8
-                            color: "#173D4A"
-                            border.color: "#34798A"
-                            implicitWidth: coming.width + 18
-                            implicitHeight: 23
-                            Text { id: coming; anchors.centerIn: parent; text: "COMING SOON"; color: "#78E5E3"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8 }
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 10
+
+                ModuleButton {
+                    text: "ОТКРЫТЬ TO-DO LIST"
+                    bgColor: "#0C2535"
+                    borderColor: "#24556B"
+                    onClicked: {
+                        todoWindow.show()
+                        todoWindow.raise()
+                        todoWindow.requestActivate()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: ["МОДУЛИ", "ИНТЕРПРЕТАТОРЫ", "ЖУРНАЛ"]
+                        ModuleButton {
+                            bgColor: modulesRoot.tab === index ? "#15516A" : "#10202D"
+                            borderColor: modulesRoot.tab === index ? "#2D718B" : "#1F3A4B"
+                            textColor: modulesRoot.tab === index ? "#DDF8FF" : "#8EAABB"
+                            text: modelData
+                            onClicked: {
+                                modulesRoot.tab = index
+                                if (index === 1 && (jarvis.runtimes || []).length === 0) jarvis.refreshRuntimes()
+                            }
                         }
                     }
-                    Text { text: "Модули скоро появятся"; color: "#E4F6FC"; font.pixelSize: 17; font.bold: true }
+                }
+
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: modulesRoot.tab
+
+                    // ---------------- Modules ----------------
+                    ScrollView {
+                        id: modulesScroll
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+
+                        ColumnLayout {
+                            width: modulesScroll.availableWidth
+                            spacing: 9
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: androidBannerCol.implicitHeight + 18
+                                visible: !jarvis.pluginSubprocessesSupported
+                                radius: 10
+                                color: "#231B14"
+                                border.color: "#6B4A2D"
+                                ColumnLayout {
+                                    id: androidBannerCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 9
+                                    spacing: 3
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Режим платформы: " + jarvis.pluginPlatform
+                                        color: "#F3C969"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Внешние интерпретаторы и процессы (shell, git, пакетные менеджеры) на Android отключены. Доступны просмотр пакетов, настройка прав, логи и удаление."
+                                        color: "#D8C39A"
+                                        font.pixelSize: 9
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                ModuleButton {
+                                    text: jarvis.pluginBusy ? "ВЫПОЛНЯЕТСЯ…" : "ИМПОРТ .JARVIS"
+                                    bgColor: "#12374A"
+                                    borderColor: "#2D718B"
+                                    textColor: "#DDF8FF"
+                                    enabled: !jarvis.pluginBusy
+                                    onClicked: jarvis.chooseAndPreviewPluginPackage()
+                                }
+                                ModuleButton {
+                                    text: "ОБНОВИТЬ"
+                                    Layout.preferredWidth: 96
+                                    Layout.fillWidth: false
+                                    onClicked: {
+                                        jarvis.refreshPlugins()
+                                        jarvis.refreshRuntimes()
+                                        jarvis.refreshPluginLogs(logFilterField.text.trim())
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: dropHint.implicitHeight + 18
+                                radius: 10
+                                color: dropArea.containsDrag ? "#16455B" : "#0B1722"
+                                border.color: dropArea.containsDrag ? "#61DDF5" : "#2D718B"
+                                DropArea {
+                                    id: dropArea
+                                    anchors.fill: parent
+                                    onDropped: function(drop) {
+                                        if (drop.urls && drop.urls.length > 0) {
+                                            jarvis.previewPluginPackage(drop.urls[0].toString())
+                                            drop.accept()
+                                        } else if (drop.text) {
+                                            jarvis.previewPluginPackage(String(drop.text))
+                                            drop.accept()
+                                        }
+                                    }
+                                }
+                                Text {
+                                    id: dropHint
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.margins: 8
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: jarvis.pluginBusy ? "Идёт операция с модулями — подождите…" : "Перетащи .jarvis сюда (сначала предпросмотр и права)"
+                                    color: "#8EAABB"
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: (jarvis.pluginMessage || "").length > 0
+                                text: jarvis.pluginMessage
+                                color: jarvis.pluginMessage.indexOf("Ошибка") >= 0 || jarvis.pluginMessage.indexOf("Не удалось") >= 0 || jarvis.pluginMessage.indexOf("Внимание") >= 0 ? "#FF9B85" : "#8AF1FF"
+                                font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: (jarvis.plugins || []).length === 0
+                                text: "Пока нет установленных модулей. Импортируй готовый .jarvis или создай проект через «jarvis plugin init» и собери пакет."
+                                color: "#7896A8"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Repeater {
+                                model: jarvis.plugins
+                                delegate: Rectangle {
+                                    id: pluginCard
+                                    required property var modelData
+                                    readonly property bool cardBusy: jarvis.pluginBusyIds.indexOf(modelData.id) >= 0
+                                    readonly property bool permNeeded: Boolean(modelData.needs_permission_confirm)
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: cardCol.implicitHeight + 20
+                                    radius: 12
+                                    color: "#0C1722"
+                                    border.color: cardBusy ? "#3C6E82" : (modelData.last_error ? "#7A3640" : (modelData.enabled ? "#2D718B" : "#1D3545"))
+
+                                    ColumnLayout {
+                                        id: cardCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: 10
+                                        spacing: 6
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.name + "  v" + modelData.version
+                                                color: "#E4F6FC"
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                text: modelData.status_label + (modelData.enabled ? " · ВКЛ" : " · ВЫКЛ")
+                                                color: modelData.status === "error" ? "#FF8A93" : (modelData.is_running ? "#78E5E3" : "#8EAABB")
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+                                            ToolButton {
+                                                id: removeCardBtn
+                                                implicitWidth: 26
+                                                implicitHeight: 26
+                                                text: "✕"
+                                                enabled: !pluginCard.cardBusy
+                                                onClicked: {
+                                                    uninstallConfirmPopup.pluginId = String(modelData.id)
+                                                    uninstallConfirmPopup.pluginName = String(modelData.name)
+                                                    uninstallConfirmPopup.open()
+                                                }
+                                                contentItem: Text {
+                                                    text: removeCardBtn.text
+                                                    color: removeCardBtn.enabled ? "#FF8A93" : "#536D7B"
+                                                    font.pixelSize: 13
+                                                    font.bold: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: modelData.type + " · " + modelData.runtime + (modelData.runtime_version ? " " + modelData.runtime_version : "") + " · прав " + modelData.granted_count + "/" + modelData.requested_count + (pluginCard.cardBusy ? " · операция…" : "")
+                                            color: "#7FA9BC"
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WordWrap
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: pluginCard.permNeeded && modelData.requested_count > 0
+                                            text: "Требуется подтверждение разрешений перед запуском (молча не выдаются)."
+                                            color: "#F3C969"
+                                            font.pixelSize: 9
+                                            wrapMode: Text.WordWrap
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: (modelData.last_error || "").length > 0
+                                            text: "Ошибка: " + modelData.last_error
+                                            color: "#FF9B85"
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WrapAnywhere
+                                        }
+
+                                        GridLayout {
+                                            Layout.fillWidth: true
+                                            columns: 3
+                                            columnSpacing: 6
+                                            rowSpacing: 6
+
+                                            ModuleButton {
+                                                text: modelData.is_running ? "СТОП" : "ЗАПУСТ"
+                                                bgColor: modelData.is_running ? "#241D2B" : "#12374A"
+                                                borderColor: modelData.is_running ? "#7A5468" : "#2D718B"
+                                                textColor: modelData.is_running ? "#FFC0CA" : "#DDF8FF"
+                                                enabled: !pluginCard.cardBusy && (jarvis.pluginSubprocessesSupported || modelData.is_running)
+                                                onClicked: {
+                                                    if (modelData.is_running) jarvis.stopPlugin(modelData.id)
+                                                    else jarvis.startPlugin(modelData.id)
+                                                }
+                                            }
+                                            ModuleButton {
+                                                text: "РЕСТАРТ"
+                                                enabled: !pluginCard.cardBusy && jarvis.pluginSubprocessesSupported
+                                                onClicked: jarvis.restartPlugin(modelData.id)
+                                            }
+                                            ModuleButton {
+                                                text: modelData.enabled ? "ВЫКЛ" : "ВКЛ"
+                                                enabled: !pluginCard.cardBusy
+                                                onClicked: jarvis.setPluginEnabled(modelData.id, !modelData.enabled)
+                                            }
+                                            ModuleButton {
+                                                text: "ПРАВА"
+                                                onClicked: jarvis.requestPermissionEditor(modelData.id)
+                                            }
+                                            ModuleButton {
+                                                text: modulesRoot.expandedPluginId === modelData.id ? "СКРЫТЬ" : "ДЕТАЛИ"
+                                                onClicked: modulesRoot.expandedPluginId = (modulesRoot.expandedPluginId === modelData.id ? "" : String(modelData.id))
+                                            }
+                                            ModuleButton {
+                                                text: "ЛОГИ"
+                                                onClicked: {
+                                                    modulesRoot.tab = 2
+                                                    logFilterField.text = String(modelData.id)
+                                                    jarvis.refreshPluginLogs(String(modelData.id))
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: modulesRoot.expandedPluginId === modelData.id
+                                            text: modelData.details_text || ""
+                                            color: "#A8C6D5"
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WrapAnywhere
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.preferredHeight: 2; Layout.fillWidth: true }
+                        }
+                    }
+
+                    // ---------------- Runtimes ----------------
+                    ScrollView {
+                        id: runtimesScroll
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+
+                        ColumnLayout {
+                            width: runtimesScroll.availableWidth
+                            spacing: 10
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Среды выполнения определяются в системе автоматически. Автоустановка пакетов из GUI отключена — используй системный пакетный менеджер по подсказке."
+                                color: "#8EAABB"
+                                font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Платформа: " + jarvis.pluginPlatform + (jarvis.pluginSubprocessesSupported ? "" : " (процессы отключены)")
+                                    color: "#7FA9BC"
+                                    font.pixelSize: 10
+                                }
+                                ModuleButton {
+                                    text: "ПРОВЕРИТЬ"
+                                    Layout.preferredWidth: 108
+                                    Layout.fillWidth: false
+                                    bgColor: "#12374A"
+                                    borderColor: "#2D718B"
+                                    textColor: "#DDF8FF"
+                                    onClicked: jarvis.refreshRuntimes()
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: (jarvis.runtimes || []).length === 0
+                                text: "Проверка интерпретаторов ещё не выполнялась — нажми «ПРОВЕРИТЬ»."
+                                color: "#7896A8"
+                                font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Repeater {
+                                model: jarvis.runtimes
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: rtCol.implicitHeight + 20
+                                    radius: 12
+                                    color: "#0C1722"
+                                    border.color: modelData.available ? "#2D718B" : "#3A2730"
+                                    ColumnLayout {
+                                        id: rtCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: 10
+                                        spacing: 4
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.title
+                                                color: "#E4F6FC"
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                text: modelData.status_label || (modelData.available ? "ДОСТУПЕН" : "НЕ НАЙДЕН")
+                                                color: modelData.available ? "#78E5E3" : "#FF9B85"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: (modelData.detail || "") + (modelData.supports_host_api ? " · syscall bridge" : "")
+                                            color: "#91ADBC"
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WrapAnywhere
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: !modelData.available && (modelData.install_hint || "").length > 0
+                                            text: modelData.install_hint
+                                            color: "#8EAABB"
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------- Logs ----------------
+                    ColumnLayout {
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            TextField {
+                                id: logFilterField
+                                Layout.fillWidth: true
+                                placeholderText: "ID модуля для фильтра (пусто — все)"
+                                color: "#D7EAF3"
+                                font.pixelSize: 11
+                                background: Rectangle { radius: 8; color: "#0B1722"; border.color: "#285168" }
+                                onAccepted: jarvis.refreshPluginLogs(text.trim())
+                            }
+                            ModuleButton {
+                                text: "ВСЕ"
+                                Layout.preferredWidth: 52
+                                Layout.fillWidth: false
+                                onClicked: {
+                                    logFilterField.text = ""
+                                    jarvis.refreshPluginLogs("")
+                                }
+                            }
+                            ModuleButton {
+                                text: "ОБНОВИТЬ"
+                                Layout.preferredWidth: 98
+                                Layout.fillWidth: false
+                                bgColor: "#12374A"
+                                borderColor: "#2D718B"
+                                textColor: "#DDF8FF"
+                                onClicked: jarvis.refreshPluginLogs(logFilterField.text.trim())
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: modulesRoot.selectedSummary()
+                            color: "#8EAABB"
+                            font.pixelSize: 10
+                            wrapMode: Text.WrapAnywhere
+                        }
+
+                        ScrollView {
+                            id: logsScroll
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            contentWidth: availableWidth
+                            Text {
+                                width: logsScroll.availableWidth
+                                text: (jarvis.pluginLogs || []).join("\n") || "Логов пока нет."
+                                color: "#B7D4E2"
+                                font.pixelSize: 10
+                                font.family: "monospace"
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                    }
+                }
+            }
+
+            Timer {
+                interval: 2500
+                repeat: true
+                running: panel.visible && panel.page === "modules"
+                onTriggered: {
+                    jarvis.refreshPlugins()
+                    if (modulesRoot.tab === 2) jarvis.refreshPluginLogs(logFilterField.text.trim())
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: pluginPermissionPopup
+        objectName: "pluginPermissionPopup"
+        property var promptData: ({})
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: Math.min(win.width - 24, 470)
+        height: Math.min(win.height - 56, 560)
+        padding: 16
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function actionButtonText() {
+            const act = String(promptData.action || "save")
+            if (act === "start") return "РАЗРЕШИТЬ И ЗАПУСТИТЬ"
+            if (act === "restart") return "РАЗРЕШИТЬ И ПЕРЕЗАПУСТИТЬ"
+            if (act === "enable") return "РАЗРЕШИТЬ И ВКЛЮЧИТЬ"
+            return "СОХРАНИТЬ ПРАВА"
+        }
+
+        function selectedPermissions() {
+            const out = []
+            for (let i = 0; i < permRepeater.count; i++) {
+                const item = permRepeater.itemAt(i)
+                if (item && item.checked) out.push(item.permId)
+            }
+            return out
+        }
+
+        background: Rectangle { radius: 18; color: "#101C29"; border.color: "#2D718B" }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: String(pluginPermissionPopup.promptData.action || "") === "save" ? "РАЗРЕШЕНИЯ МОДУЛЯ" : "ПОДТВЕРЖДЕНИЕ РАЗРЕШЕНИЙ"
+                    color: "#E7F7FF"
+                    font.pixelSize: 14
+                    font.bold: true
+                }
+                ToolButton {
+                    id: closePermBtn
+                    text: "✕"
+                    onClicked: pluginPermissionPopup.close()
+                    contentItem: Text { text: closePermBtn.text; color: "#A6C4D3"; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: String(pluginPermissionPopup.promptData.name || pluginPermissionPopup.promptData.pluginId || "") + " v" + String(pluginPermissionPopup.promptData.version || "") + "\nДействие: " + String(pluginPermissionPopup.promptData.actionTitle || pluginPermissionPopup.promptData.action || "")
+                color: "#8AF1FF"
+                font.pixelSize: 11
+                font.bold: true
+                wrapMode: Text.WrapAnywhere
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: "Модуль получит только отмеченные права (максимум — заявленные в manifest). Неотмеченные права заблокированы sandbox."
+                color: "#A8C6D5"
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ModuleButton {
+                    text: "ВЫБРАТЬ ВСЕ"
+                    Layout.preferredWidth: 132
+                    onClicked: {
+                        for (let i = 0; i < permRepeater.count; i++) {
+                            const item = permRepeater.itemAt(i)
+                            if (item) item.checked = true
+                        }
+                    }
+                }
+                ModuleButton {
+                    text: "СНЯТЬ ВСЕ"
+                    Layout.preferredWidth: 132
+                    onClicked: {
+                        for (let i = 0; i < permRepeater.count; i++) {
+                            const item = permRepeater.itemAt(i)
+                            if (item) item.checked = false
+                        }
+                    }
+                }
+            }
+
+            ScrollView {
+                id: permScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: permScroll.availableWidth
+                    spacing: 6
+                    Repeater {
+                        id: permRepeater
+                        model: pluginPermissionPopup.promptData.permission_details || []
+                        delegate: CheckBox {
+                            id: permCheck
+                            required property var modelData
+                            property string permId: String(modelData.id || "")
+                            Layout.fillWidth: true
+                            checked: Boolean(modelData.checked)
+                            padding: 8
+                                                        indicator: Rectangle {
+                                    x: permCheck.leftPadding
+                                    y: permCheck.topPadding + 2
+                                    width: 18
+                                    height: 18
+                                    radius: 4
+                                    color: permCheck.checked ? "#2D9CDB" : "#0B1722"
+                                    border.color: permCheck.checked ? "#61DDF5" : "#3E647A"
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: permCheck.checked
+                                        text: "✓"
+                                        color: "#06121B"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+                            contentItem: RowLayout {
+                                spacing: 8
+                                Item { Layout.preferredWidth: 18; Layout.preferredHeight: 1 }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: String(permCheck.modelData.title || permCheck.permId) + " (" + permCheck.permId + ")"
+                                            color: "#E4F6FC"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        Text {
+                                            text: permCheck.modelData.risk === "high" ? "ВЫСОКИЙ РИСК" : (permCheck.modelData.risk === "medium" ? "СРЕДНИЙ" : "НИЗКИЙ")
+                                            color: permCheck.modelData.risk === "high" ? "#FF8F96" : (permCheck.modelData.risk === "medium" ? "#F3C969" : "#78E5E3")
+                                            font.pixelSize: 8
+                                            font.bold: true
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(permCheck.modelData.description || "")
+                                        color: "#8EAABB"
+                                        font.pixelSize: 9
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Text {
                         Layout.fillWidth: true
-                        text: "Готовим каталог расширений, чтобы ты мог подключать модули сообщества и создавать собственные."
-                        color: "#91ADBC"
-                        font.pixelSize: 11
+                        visible: (pluginPermissionPopup.promptData.permission_details || []).length === 0
+                        text: "Модуль не запрашивает разрешений."
+                        color: "#8EAABB"
+                        font.pixelSize: 10
                         wrapMode: Text.WordWrap
                     }
                 }
             }
-            Text { text: "ЧТО ПОЯВИТСЯ"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.4 }
-            Repeater {
-                model: [
-                    {name: "Каталог сообщества", detail: "Поиск и установка модулей", icon: "◇"},
-                    {name: "Мои расширения", detail: "Подключение собственных модулей", icon: "⌘"},
-                    {name: "SDK для разработчиков", detail: "Создание и публикация расширений", icon: "{}"}
-                ]
-                delegate: Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 64
-                    radius: 12
-                    color: "#0C1722"
-                    border.color: "#1D3545"
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 11
-                        spacing: 10
-                        Text { text: modelData.icon; color: "#72DDF2"; font.pixelSize: 19; Layout.preferredWidth: 27; horizontalAlignment: Text.AlignHCenter }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Text { text: modelData.name; color: "#D7EAF3"; font.pixelSize: 12; font.bold: true }
-                            Text { text: modelData.detail; color: "#7896A8"; font.pixelSize: 10; wrapMode: Text.WordWrap }
-                        }
-                        Text { text: "СКОРО"; color: "#73D9E5"; font.pixelSize: 9; font.bold: true }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ModuleButton {
+                    text: "ОТМЕНА"
+                    onClicked: pluginPermissionPopup.close()
+                }
+                ModuleButton {
+                    text: pluginPermissionPopup.actionButtonText()
+                    bgColor: "#12374A"
+                    borderColor: "#2D718B"
+                    textColor: "#DDF8FF"
+                    onClicked: {
+                        const sel = pluginPermissionPopup.selectedPermissions()
+                        const pid = String(pluginPermissionPopup.promptData.pluginId || "")
+                        const act = String(pluginPermissionPopup.promptData.action || "save")
+                        pluginPermissionPopup.close()
+                        jarvis.confirmPluginPermissions(pid, sel, act)
                     }
                 }
             }
+        }
+    }
+
+    Popup {
+        id: pluginPackagePreviewPopup
+        objectName: "pluginPackagePreviewPopup"
+        property var previewData: ({})
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: Math.min(win.width - 24, 470)
+        height: Math.min(win.height - 56, 580)
+        padding: 16
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function allowDepsRequested() {
+            return (pluginPackagePreviewPopup.previewData.dependencies || []).length > 0 && allowDepsCheck.checked
+        }
+        function selectedPermissions() {
+            const out = []
+            for (let i = 0; i < prevPermRepeater.count; i++) {
+                const item = prevPermRepeater.itemAt(i)
+                if (item && item.checked) out.push(item.permId)
+            }
+            return out
+        }
+
+        background: Rectangle { radius: 18; color: "#101C29"; border.color: "#2D718B" }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Text {
+                Layout.fillWidth: true
+                text: Boolean(pluginPackagePreviewPopup.previewData.already_installed) ? "ОБНОВЛЕНИЕ ПАКЕТА .JARVIS" : "ПРЕДПРОСМОТР ПАКЕТА .JARVIS"
+                color: "#E7F7FF"
+                font.pixelSize: 14
+                font.bold: true
+            }
+
+            ScrollView {
+                id: previewScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+
+                ColumnLayout {
+                    width: previewScroll.availableWidth
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: String(pluginPackagePreviewPopup.previewData.name || "") + " v" + String(pluginPackagePreviewPopup.previewData.version || "") + " (" + String(pluginPackagePreviewPopup.previewData.id || "") + ")"
+                        color: "#8AF1FF"
+                        font.pixelSize: 12
+                        font.bold: true
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Тип: " + String(pluginPackagePreviewPopup.previewData.type || "") + " · Runtime: " + String(pluginPackagePreviewPopup.previewData.runtime || "") + " " + String(pluginPackagePreviewPopup.previewData.runtime_version || "") + "\nАвтор: " + String(pluginPackagePreviewPopup.previewData.author || "—")
+                        color: "#A8C6D5"
+                        font.pixelSize: 10
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: String(pluginPackagePreviewPopup.previewData.description || "").length > 0
+                        text: String(pluginPackagePreviewPopup.previewData.description || "")
+                        color: "#C4DCE8"
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: Boolean(pluginPackagePreviewPopup.previewData.already_installed)
+                        text: "Модуль уже установлен (версия " + String(pluginPackagePreviewPopup.previewData.installed_version || "") + "). Будет обновлён; права — только выбранные ниже."
+                        color: "#F3C969"
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: rtWarnCol.implicitHeight + 16
+                        visible: !Boolean(pluginPackagePreviewPopup.previewData.runtime_available)
+                        radius: 8
+                        color: "#2A1B18"
+                        border.color: "#7A4A32"
+                        ColumnLayout {
+                            id: rtWarnCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 8
+                            spacing: 3
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Runtime сейчас недоступен: " + String(pluginPackagePreviewPopup.previewData.runtime_detail || "не найден")
+                                color: "#FF9B85"
+                                font.pixelSize: 10
+                                font.bold: true
+                                wrapMode: Text.WrapAnywhere
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Установить пакет можно, но для запуска потребуется установить интерпретатор в системе (на Android процессы отключены)."
+                                color: "#D8C39A"
+                                font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "РАЗРЕШЕНИЯ ПАКЕТА (" + String((pluginPackagePreviewPopup.previewData.permissions || []).length) + ") — выбери, какие выдать:"
+                        color: "#D7EAF3"
+                        font.pixelSize: 10
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Repeater {
+                        id: prevPermRepeater
+                        model: pluginPackagePreviewPopup.previewData.permission_details || []
+                        delegate: CheckBox {
+                            id: prevPermCheck
+                            required property var modelData
+                            property string permId: String(modelData.id || "")
+                            Layout.fillWidth: true
+                            checked: Boolean(modelData.checked)
+                            padding: 7
+                                                        indicator: Rectangle {
+                                    x: prevPermCheck.leftPadding
+                                    y: prevPermCheck.topPadding + 2
+                                    width: 18
+                                    height: 18
+                                    radius: 4
+                                    color: prevPermCheck.checked ? "#2D9CDB" : "#0B1722"
+                                    border.color: prevPermCheck.checked ? "#61DDF5" : "#3E647A"
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: prevPermCheck.checked
+                                        text: "✓"
+                                        color: "#06121B"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+                            background: Rectangle {
+                                radius: 8
+                                color: prevPermCheck.checked ? "#102936" : "#0B1722"
+                                border.color: prevPermCheck.checked ? "#2D718B" : "#1E3442"
+                            }
+                            contentItem: RowLayout {
+                                spacing: 8
+                                Item { Layout.preferredWidth: 18; Layout.preferredHeight: 1 }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(prevPermCheck.modelData.title || prevPermCheck.permId) + " (" + prevPermCheck.permId + ")"
+                                        color: "#E4F6FC"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        wrapMode: Text.WordWrap
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(prevPermCheck.modelData.description || "")
+                                        color: "#8EAABB"
+                                        font.pixelSize: 9
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        visible: (pluginPackagePreviewPopup.previewData.dependencies || []).length > 0
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "ЗАВИСИМОСТИ (" + String((pluginPackagePreviewPopup.previewData.dependencies || []).length) + "):"
+                            color: "#F3C969"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: pluginPackagePreviewPopup.previewData.dependencies || []
+                            delegate: Text {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: "• " + String(modelData.label || "")
+                                color: "#C4DCE8"
+                                font.pixelSize: 10
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                        CheckBox {
+                            id: allowDepsCheck
+                            objectName: "allowDepsCheck"
+                            Layout.fillWidth: true
+                            checked: false
+                            enabled: jarvis.pluginSubprocessesSupported
+                            padding: 4
+                                                        indicator: Rectangle {
+                                    x: allowDepsCheck.leftPadding
+                                    y: allowDepsCheck.topPadding + 2
+                                    width: 18
+                                    height: 18
+                                    radius: 4
+                                    color: allowDepsCheck.checked ? "#2D9CDB" : "#0B1722"
+                                    border.color: allowDepsCheck.checked ? "#61DDF5" : "#3E647A"
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: allowDepsCheck.checked
+                                        text: "✓"
+                                        color: "#06121B"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+                            contentItem: RowLayout {
+                                spacing: 8
+                                Item { Layout.preferredWidth: 18; Layout.preferredHeight: 1 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Разрешить установку зависимостей" + (jarvis.pluginSubprocessesSupported ? " (права им не выдаются)" : " (недоступно на Android)")
+                                    color: jarvis.pluginSubprocessesSupported ? "#E4F6FC" : "#7B8B95"
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ModuleButton {
+                    text: "ОТМЕНА"
+                    onClicked: pluginPackagePreviewPopup.close()
+                }
+                ModuleButton {
+                    text: Boolean(pluginPackagePreviewPopup.previewData.already_installed) ? "ОБНОВИТЬ" : "УСТАНОВИТЬ"
+                    bgColor: "#12374A"
+                    borderColor: "#2D718B"
+                    textColor: "#DDF8FF"
+                    enabled: !jarvis.pluginBusy
+                    onClicked: {
+                        const sel = pluginPackagePreviewPopup.selectedPermissions()
+                        const p = String(pluginPackagePreviewPopup.previewData.path || "")
+                        pluginPackagePreviewPopup.close()
+                        jarvis.installPluginPackage(p, sel, pluginPackagePreviewPopup.allowDepsRequested())
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: uninstallConfirmPopup
+        objectName: "uninstallConfirmPopup"
+        property string pluginId: ""
+        property string pluginName: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: Math.min(win.width - 24, 420)
+        height: Math.min(win.height - 64, 220)
+        padding: 18
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle { radius: 16; color: "#141A26"; border.color: "#5A2D3B" }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: "УДАЛИТЬ МОДУЛЬ?"
+                color: "#FF9B85"
+                font.pixelSize: 13
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "Модуль «" + uninstallConfirmPopup.pluginName + "» (" + uninstallConfirmPopup.pluginId + ") будет остановлен и удалён из системы."
+                color: "#D7EAF3"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
             Item { Layout.fillHeight: true }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ModuleButton {
+                    text: "ОТМЕНА"
+                    onClicked: uninstallConfirmPopup.close()
+                }
+                ModuleButton {
+                    text: "УДАЛИТЬ"
+                    bgColor: "#2A1620"
+                    borderColor: "#A84B56"
+                    textColor: "#FFB0B5"
+                    enabled: !jarvis.pluginBusy
+                    onClicked: {
+                        const pid = uninstallConfirmPopup.pluginId
+                        uninstallConfirmPopup.close()
+                        jarvis.uninstallPlugin(pid)
+                    }
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: jarvis
+        function onPluginPermissionPrompt(payload) {
+            if (!payload) return
+            pluginPermissionPopup.promptData = payload
+            pluginPermissionPopup.open()
+        }
+        function onPluginPreviewReady(preview) {
+            if (!preview) return
+            if (preview.ok) {
+                pluginPackagePreviewPopup.previewData = preview
+                pluginPackagePreviewPopup.open()
+            }
         }
     }
 

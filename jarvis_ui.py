@@ -18,6 +18,9 @@ from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
 from security_core import encrypt_path_auto, decrypt_vault_auto
+from jarvis_plugins.manager import PluginManager
+from jarvis_plugins.dependencies import DependencyConfirmationError
+from jarvis_plugins import ui_service
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -145,6 +148,32 @@ class GGUFImportWorker(QThread):
             self.completed.emit(False, "", str(exc))
 
 
+class PluginOperationWorker(QThread):
+    """Run blocking plugin manager operations outside the GUI thread.
+
+    The worker never touches backend widgets/attributes; it only reports
+    ``(ok, message, data)`` through ``done`` (queued to the GUI thread).
+    """
+    done = Signal(bool, str, "QVariantMap")
+
+    def __init__(self, kind, func, *, plugin_id="", parent=None):
+        super().__init__(parent)
+        self.kind = str(kind)
+        self.plugin_id = str(plugin_id or "")
+        self._func = func
+
+    def run(self):
+        try:
+            result = self._func() or {}
+            ok = bool(result.get("ok", False))
+            message = str(result.get("message") or "")
+            data = result.get("data") if isinstance(result.get("data"), dict) else {}
+            self.done.emit(ok, message, data)
+        except Exception as exc:
+            log.exception("Plugin operation %s failed", self.kind)
+            self.done.emit(False, str(exc), {"error": exc.__class__.__name__})
+
+
 class JarvisBackend(QObject):
     moodChanged = Signal()
     captionChanged = Signal()
@@ -162,6 +191,15 @@ class JarvisBackend(QObject):
     muteRequested = Signal(bool)
     todoChanged = Signal()
     todoOpenRequested = Signal()
+    pluginsChanged = Signal()
+    runtimesChanged = Signal()
+    pluginMessageChanged = Signal()
+    pluginLogsChanged = Signal()
+    pluginBusyChanged = Signal()
+    pluginBusyIdsChanged = Signal()
+    pluginPreviewReady = Signal("QVariantMap")
+    pluginPermissionPrompt = Signal("QVariantMap")
+    pluginUiMessage = Signal(str)
 
     def __init__(self, bridge, cfg, config_path, todo_manager):
         super().__init__()
@@ -190,14 +228,31 @@ class JarvisBackend(QObject):
         self._weather_units = str(weather_cfg.get("units", "imperial"))
         self._weather_key_configured = bool(load_api_key())
 
+        self._plugin_manager = PluginManager(
+            ui_callback=self._on_plugin_ui,
+            speak_callback=lambda text: self._bridge.caption.emit(str(text), 6.0),
+        )
+        self._runtime_registry = self._plugin_manager.runtime_registry
+        self._plugins = []
+        self._runtimes = []
+        self._plugin_message = ""
+        self._plugin_logs = []
+        self._selected_plugin_id = ""
+        self._plugin_workers = {}
+        self._plugin_busy_ids = set()
+        self._closing_plugins = False
+        self._plugin_caps = ui_service.platform_capabilities()
+
         bridge.mood.connect(self.setMood)
         bridge.caption.connect(self.setCaption)
         bridge.speaking.connect(self.setSpeaking)
         bridge.amplitude.connect(self.setAmplitude)
         bridge.todoChanged.connect(self.refreshTodoTasks)
         bridge.todoOpenRequested.connect(self.requestTodoOpen)
+        self.pluginUiMessage.connect(self._apply_plugin_ui_message)
         self.refreshInputDevices()
         self.refreshModels()
+        self.refreshPlugins()
 
     @Property("QVariantList", notify=todoChanged)
     def todoTasks(self):
@@ -612,6 +667,451 @@ class JarvisBackend(QObject):
         self.talkRequested.emit()
 
 
+
+    def _on_plugin_ui(self, plugin_id, payload):
+        if self._closing_plugins:
+            return
+        msg = str(payload.get("message") or payload.get("title") or "Событие плагина")
+        # May be called from a Lua runtime reader thread: forward via Qt signal.
+        self.pluginUiMessage.emit(f"[{plugin_id}] {msg}")
+        self._bridge.caption.emit(msg, 4.0)
+
+    @Slot(str)
+    def _apply_plugin_ui_message(self, text):
+        if self._closing_plugins:
+            return
+        self._plugin_message = str(text)
+        self.pluginMessageChanged.emit()
+
+    @Property("QVariantList", notify=pluginsChanged)
+    def plugins(self):
+        return self._plugins
+
+    @Property("QVariantList", notify=runtimesChanged)
+    def runtimes(self):
+        return self._runtimes
+
+    @Property(str, notify=pluginMessageChanged)
+    def pluginMessage(self):
+        return self._plugin_message
+
+    @Property("QVariantList", notify=pluginLogsChanged)
+    def pluginLogs(self):
+        return self._plugin_logs
+
+    @Property(str, notify=pluginLogsChanged)
+    def selectedPluginId(self):
+        return self._selected_plugin_id
+
+    @Property(bool, notify=pluginBusyChanged)
+    def pluginBusy(self):
+        return bool(self._plugin_workers)
+
+    @Property("QVariantList", notify=pluginBusyIdsChanged)
+    def pluginBusyIds(self):
+        return sorted(self._plugin_busy_ids)
+
+    @Property(str, constant=True)
+    def pluginPlatform(self):
+        return str(self._plugin_caps.get("platform", ""))
+
+    @Property(bool, constant=True)
+    def pluginAndroid(self):
+        return bool(self._plugin_caps.get("is_android"))
+
+    @Property(bool, constant=True)
+    def pluginSubprocessesSupported(self):
+        return bool(self._plugin_caps.get("subprocesses_supported"))
+
+    def _set_plugin_message(self, message):
+        self._plugin_message = str(message)
+        self.pluginMessageChanged.emit()
+
+    # ---------------- background worker plumbing ----------------
+    def _start_plugin_worker(self, key, kind, func, *, plugin_id="", refresh_after=True):
+        if self._closing_plugins:
+            return False
+        existing = self._plugin_workers.get(key)
+        if existing is not None and existing.isRunning():
+            self._set_plugin_message(f"Подождите: операция «{kind}» уже выполняется…")
+            return False
+
+        # No QObject parent: we delete workers explicitly on finished() and never
+        # risk ~QThread running while backend is being destroyed on exit.
+        worker = PluginOperationWorker(kind, func, plugin_id=plugin_id, parent=None)
+        worker.key = str(key)
+        worker.refresh_after = bool(refresh_after)
+        self._plugin_workers[str(key)] = worker
+        if plugin_id:
+            self._plugin_busy_ids.add(str(plugin_id))
+        self.pluginBusyChanged.emit()
+        self.pluginBusyIdsChanged.emit()
+
+        # Slots on self (a QObject in the GUI thread) are invoked via QueuedConnection.
+        worker.done.connect(self._on_plugin_worker_done)
+        worker.finished.connect(self._on_plugin_worker_finished)
+        worker.start()
+        return True
+
+    @Slot(bool, str, "QVariantMap")
+    def _on_plugin_worker_done(self, ok, message, data):
+        if self._closing_plugins:
+            return
+        w = self.sender()
+        kind = getattr(w, "kind", "") if w is not None else ""
+        pid = getattr(w, "plugin_id", "") if w is not None else ""
+        refresh_after = bool(getattr(w, "refresh_after", True)) if w is not None else True
+        data = data if isinstance(data, dict) else {}
+
+        if kind == "runtimes":
+            if ok and isinstance(data.get("runtimes"), list):
+                self._runtimes = data["runtimes"]
+                self.runtimesChanged.emit()
+            elif message:
+                self._set_plugin_message(f"Не удалось проверить интерпретаторы: {message}")
+            return
+
+        if kind == "предпросмотр пакета":
+            preview = data.get("preview")
+            if isinstance(preview, dict):
+                self.pluginPreviewReady.emit(preview)
+            if message:
+                self._set_plugin_message(message)
+            return
+
+        if message:
+            self._set_plugin_message(message)
+        if refresh_after:
+            self.refreshPlugins()
+            log_target = str(data.get("plugin_id") or pid or "")
+            if log_target and (not self._selected_plugin_id or self._selected_plugin_id == log_target):
+                self.refreshPluginLogs(log_target)
+            elif self._selected_plugin_id:
+                self.refreshPluginLogs(self._selected_plugin_id)
+
+    @Slot()
+    def _on_plugin_worker_finished(self):
+        w = self.sender()
+        if w is None:
+            return
+        key = getattr(w, "key", "")
+        pid = getattr(w, "plugin_id", "")
+        if self._plugin_workers.get(key) is w:
+            self._plugin_workers.pop(key, None)
+        if pid:
+            other_busy = any(
+                getattr(other, "plugin_id", "") == pid and other is not w and other.isRunning()
+                for other in self._plugin_workers.values()
+            )
+            if not other_busy:
+                self._plugin_busy_ids.discard(str(pid))
+        if not self._closing_plugins:
+            self.pluginBusyChanged.emit()
+            self.pluginBusyIdsChanged.emit()
+        w.deleteLater()
+
+    @Slot()
+    def refreshPlugins(self):
+        if self._closing_plugins:
+            return
+        try:
+            raw = self._plugin_manager.list_installed()
+            self._plugins = ui_service.build_plugin_cards(
+                raw, subprocess_supported=self.pluginSubprocessesSupported
+            )
+        except Exception as exc:
+            log.exception("Failed to list plugins")
+            self._plugins = []
+            self._set_plugin_message(f"Не удалось загрузить плагины: {exc}")
+        self.pluginsChanged.emit()
+
+    @Slot()
+    def refreshRuntimes(self):
+        def job():
+            items = self._runtime_registry.list()
+            cards = ui_service.build_runtime_cards(
+                items, subprocess_supported=self.pluginSubprocessesSupported
+            )
+            return {"ok": True, "message": "", "data": {"runtimes": cards}}
+
+        self._start_plugin_worker("runtimes", "runtimes", job, refresh_after=False)
+
+    @Slot(result=str)
+    def choosePluginPackage(self):
+        try:
+            path, _ = QFileDialog.getOpenFileName(
+                None, "Выбрать пакет Jarvis (.jarvis)", str(Path.home()),
+                "Jarvis plugins (*.jarvis);;Все файлы (*)",
+            )
+            return str(path or "")
+        except Exception as exc:
+            self._set_plugin_message(f"Не удалось открыть диалог выбора файла: {exc}")
+            return ""
+
+    @Slot()
+    def chooseAndPreviewPluginPackage(self):
+        path = self.choosePluginPackage()
+        if path:
+            self.previewPluginPackage(path)
+
+    @Slot(str)
+    def previewPluginPackage(self, path):
+        raw_path = str(path or "").strip()
+        if not raw_path:
+            return
+
+        def job():
+            preview = ui_service.inspect_package(raw_path, self._plugin_manager)
+            err = preview.get("error") or ""
+            return {
+                "ok": bool(preview.get("ok")),
+                "message": "" if preview.get("ok") else f"Ошибка проверки пакета: {err}",
+                "data": {"preview": preview},
+            }
+
+        self._start_plugin_worker("preview", "предпросмотр пакета", job, refresh_after=False)
+
+    @Slot(str)
+    @Slot(str, "QVariantList")
+    @Slot(str, "QVariantList", bool)
+    def installPluginPackage(self, path, permissions=None, allow_dependencies=False):
+        raw_path = str(path or "").strip()
+        selected_permissions = list(permissions) if isinstance(permissions, (list, tuple)) else None
+        allow_deps = bool(allow_dependencies)
+
+        def job():
+            try:
+                local_path = ui_service.normalize_local_path(raw_path)
+                ui_service.check_jarvis_path(local_path)
+                info = self._plugin_manager.install(
+                    local_path, grant_permissions=False, allow_dependencies=allow_deps
+                )
+            except DependencyConfirmationError as exc:
+                plan = getattr(exc, "plan", None) or []
+                names = ", ".join(
+                    str(d.get("name") or d.get("id") or d.get("source") or "?") for d in plan
+                )
+                return {
+                    "ok": False,
+                    "message": (
+                        "Пакет требует зависимости: " + (names or str(exc)) +
+                        ". Установите их заранее или подтвердите установку зависимостей в диалоге предпросмотра."
+                    ),
+                }
+            except Exception as exc:
+                return {"ok": False, "message": f"Не удалось установить плагин: {exc}"}
+
+            pid = str(info.get("id") or "")
+            declared = list(info.get("permissions") or [])
+            if selected_permissions is not None:
+                granted = ui_service.filter_confirmable_permissions(declared, selected_permissions)
+                self._plugin_manager.set_granted_permissions(pid, granted)
+            else:
+                granted = list(info.get("granted_permissions") or [])
+            msg = f"Установлен модуль {info.get('name')} v{info.get('version')}. Выдано прав: {len(granted)} из {len(declared)}."
+            if selected_permissions is None and declared:
+                msg += " Разрешения не выдавались автоматически — выдайте их кнопкой «ПРАВА»."
+            last_err = str(info.get("last_error") or "")
+            if last_err:
+                msg += f" Внимание: {last_err}"
+            return {"ok": True, "message": msg, "data": {"plugin_id": pid}}
+
+        self._start_plugin_worker("install", "установка пакета", job, refresh_after=True)
+
+    @Slot(str)
+    def uninstallPlugin(self, plugin_id):
+        pid = str(plugin_id or "").strip()
+        if not pid:
+            return
+
+        def job():
+            try:
+                ok = self._plugin_manager.uninstall(pid)
+                return {
+                    "ok": bool(ok),
+                    "message": f"Модуль {pid} удалён." if ok else f"Модуль {pid} не найден.",
+                    "data": {"plugin_id": pid},
+                }
+            except Exception as exc:
+                return {"ok": False, "message": f"Не удалось удалить модуль: {exc}"}
+
+        self._start_plugin_worker(f"plugin:{pid}", "удаление модуля", job, plugin_id=pid, refresh_after=True)
+
+    def _run_lifecycle_job(self, pid, action, permissions=None):
+        try:
+            if permissions is not None:
+                item = self._plugin_manager.get_plugin(pid)
+                if not item:
+                    return {"ok": False, "message": f"Модуль не найден: {pid}"}
+                selected = ui_service.filter_confirmable_permissions(item.get("permissions") or [], permissions)
+                self._plugin_manager.set_granted_permissions(pid, selected)
+            if action == "stop":
+                res = self._plugin_manager.stop(pid)
+                msg = res.message or res.error or ("Модуль остановлен." if res.ok else "Ошибка остановки.")
+            elif action in ("restart",):
+                res = self._plugin_manager.restart(pid)
+                msg = res.message or res.error or ("Модуль перезапущен." if res.ok else "Ошибка перезапуска.")
+            elif action == "disable":
+                self._plugin_manager.set_enabled(pid, False)
+                return {"ok": True, "message": f"Модуль {pid} выключен.", "data": {"plugin_id": pid}}
+            elif action == "save_permissions":
+                item = self._plugin_manager.get_plugin(pid)
+                declared = list((item or {}).get("permissions") or [])
+                selected = ui_service.filter_confirmable_permissions(declared, permissions or [])
+                self._plugin_manager.set_granted_permissions(pid, selected)
+                return {
+                    "ok": True,
+                    "message": f"Разрешения «{pid}» обновлены ({len(selected)} из {len(declared)}). Для живого процесса действуют со следующего вызова.",
+                    "data": {"plugin_id": pid},
+                }
+            else:  # start / enable
+                res = self._plugin_manager.start(pid)
+                msg = res.message or res.error or ("Модуль запущен." if res.ok else "Ошибка запуска.")
+            return {"ok": bool(res.ok), "message": str(msg), "data": {"plugin_id": pid}}
+        except Exception as exc:
+            log.exception("Plugin lifecycle %s failed for %s", action, pid)
+            return {"ok": False, "message": f"Операция «{action}» над {pid} завершилась ошибкой: {exc}"}
+
+    def _get_plugin_safe(self, plugin_id):
+        try:
+            return self._plugin_manager.get_plugin(str(plugin_id or "").strip())
+        except Exception as exc:
+            self._set_plugin_message(f"Не удалось прочитать данные модуля {plugin_id}: {exc}")
+            return None
+
+    def _request_lifecycle(self, plugin_id, action, *, prompt_if_unconfirmed=True):
+        if self._closing_plugins:
+            return False
+        pid = str(plugin_id or "").strip()
+        if not pid:
+            return False
+        item = self._get_plugin_safe(pid)
+        if not item:
+            self._set_plugin_message(f"Модуль не найден: {pid}")
+            return False
+        if prompt_if_unconfirmed and action in ("start", "restart", "enable") and ui_service.needs_permission_confirmation(item):
+            self._set_plugin_message(f"Требуется подтверждение разрешений для «{item.get('name') or pid}».")
+            self.pluginPermissionPrompt.emit(ui_service.permission_prompt_payload(item, action))
+            return False
+        labels = {"start": "запуск", "restart": "перезапуск", "enable": "включение", "disable": "выключение", "stop": "остановка"}
+        return self._start_plugin_worker(
+            f"plugin:{pid}",
+            labels.get(action, action),
+            lambda: self._run_lifecycle_job(pid, action),
+            plugin_id=pid,
+            refresh_after=True,
+        )
+
+    @Slot(str)
+    def startPlugin(self, plugin_id):
+        self._request_lifecycle(plugin_id, "start")
+
+    @Slot(str)
+    def stopPlugin(self, plugin_id):
+        self._request_lifecycle(plugin_id, "stop", prompt_if_unconfirmed=False)
+
+    @Slot(str)
+    def restartPlugin(self, plugin_id):
+        self._request_lifecycle(plugin_id, "restart")
+
+    @Slot(str, bool)
+    def setPluginEnabled(self, plugin_id, enabled):
+        self._request_lifecycle(plugin_id, "enable" if enabled else "disable", prompt_if_unconfirmed=bool(enabled))
+
+    @Slot(str)
+    def requestPermissionEditor(self, plugin_id):
+        item = self._get_plugin_safe(plugin_id)
+        if not item:
+            self._set_plugin_message("Плагин не найден.")
+            return
+        self.pluginPermissionPrompt.emit(ui_service.permission_prompt_payload(item, "save"))
+
+    @Slot(str, "QVariantList", str)
+    def confirmPluginPermissions(self, plugin_id, permissions, action):
+        """User explicitly confirmed a subset of permissions (possibly empty)."""
+        if self._closing_plugins:
+            return
+        pid = str(plugin_id or "").strip()
+        act = str(action or "save").strip()
+        selected = list(permissions) if isinstance(permissions, (list, tuple)) else []
+        if not pid:
+            return
+        item = self._get_plugin_safe(pid)
+        if not item:
+            self._set_plugin_message(f"Модуль не найден: {pid}")
+            return
+        internal_action = {
+            "start": "start",
+            "restart": "restart",
+            "enable": "enable",
+            "save": "save_permissions",
+        }.get(act, "save_permissions")
+        labels = {
+            "start": "запуск после выдачи прав",
+            "restart": "перезапуск после выдачи прав",
+            "enable": "включение после выдачи прав",
+            "save_permissions": "сохранение разрешений",
+        }
+        self._start_plugin_worker(
+            f"plugin:{pid}",
+            labels[internal_action],
+            lambda: self._run_lifecycle_job(pid, internal_action, permissions=selected),
+            plugin_id=pid,
+            refresh_after=True,
+        )
+
+    @Slot(str, "QVariantList")
+    def setPluginGrantedPermissions(self, plugin_id, permissions):
+        self.confirmPluginPermissions(plugin_id, permissions, "save")
+
+    @Slot(str)
+    def refreshPluginLogs(self, plugin_id):
+        self._selected_plugin_id = str(plugin_id or "").strip()
+        try:
+            self._plugin_logs = self._plugin_manager.get_logs(self._selected_plugin_id, limit=200)
+        except Exception as exc:
+            self._plugin_logs = [f"Ошибка чтения логов: {exc}"]
+        self.pluginLogsChanged.emit()
+
+    @Slot(str, result=str)
+    def pluginDetails(self, plugin_id):
+        item = self._get_plugin_safe(plugin_id)
+        if not item:
+            return "Плагин не найден."
+        return ui_service.format_details_text(item)
+
+    @Slot()
+    def closePlugins(self):
+        """Idempotent shutdown of plugin processes and worker threads."""
+        self._closing_plugins = True
+        try:
+            self._plugin_manager.close()
+        except Exception:
+            log.exception("PluginManager.close failed during shutdown")
+        workers = list(self._plugin_workers.values())
+        self._plugin_workers.clear()
+        self._plugin_busy_ids.clear()
+        for worker in workers:
+            try:
+                worker.done.disconnect(self._on_plugin_worker_done)
+                worker.finished.disconnect(self._on_plugin_worker_finished)
+            except Exception:
+                pass
+        for worker in workers:
+            try:
+                if worker.isRunning():
+                    worker.wait(2000)
+                if worker.isRunning():
+                    # Process is exiting anyway; make sure Qt cleans up once thread ends.
+                    worker.finished.connect(worker.deleteLater)
+            except Exception:
+                pass
+        # Stop anything a worker may have spawned right as shutdown began.
+        try:
+            self._plugin_manager.close()
+        except Exception:
+            pass
+
 def launch_qml(app, cfg, args):
     """Create the QML window and the existing Python Brain."""
     app.setApplicationName("Jarvis")
@@ -622,6 +1122,9 @@ def launch_qml(app, cfg, args):
     bridge.shutdown.connect(app.quit)
     todo_manager = TodoManager()
     backend = JarvisBackend(bridge, cfg, args.config, todo_manager)
+    # Always release Lua runtime processes and plugin worker threads on exit,
+    # including --demo (where voice Brain is not started).
+    app.aboutToQuit.connect(backend.closePlugins)
 
     bridge.securityEncryptRequested.connect(backend.startVaultEncryption)
     bridge.securityDecryptRequested.connect(backend.startVaultDecryption)
@@ -629,6 +1132,7 @@ def launch_qml(app, cfg, args):
     qml_file = QML_FILES.get(ui_variant, QML_FILES["desktop"])
     if not qml_file.is_file():
         log.error("QML interface file does not exist: %s", qml_file)
+        backend.closePlugins()
         return 2
 
     engine = QQmlApplicationEngine()
@@ -638,9 +1142,11 @@ def launch_qml(app, cfg, args):
     roots = engine.rootObjects()
     if not roots:
         log.error("Could not load QML interface: %s", qml_file)
+        backend.closePlugins()
         return 2
     if args.check_qml:
         log.info("QML interface loaded successfully (%s): %s", ui_variant, qml_file)
+        backend.closePlugins()
         return 0
     window = roots[0]
     # Keep the desktop edition larger than the mobile design while preserving
@@ -662,6 +1168,7 @@ def launch_qml(app, cfg, args):
             set_amp=bridge.amplitude.emit,
             base_dir=args.config.resolve().parent,
             todo_manager=todo_manager,
+            plugin_manager=backend._plugin_manager,
         )
         brain_ref["brain"] = brain
 

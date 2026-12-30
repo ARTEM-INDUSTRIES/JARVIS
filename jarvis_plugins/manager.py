@@ -56,9 +56,13 @@ class InstalledPlugin:
 
 
 def _filter_permissions(allowed: list[str], granted: Any) -> list[str]:
-    """Effective permissions never exceed manifest-declared or known permissions."""
+    """Effective permissions never exceed manifest-declared or known permissions.
+
+    Missing/non-list ``granted`` means no grant was recorded: default deny instead
+    of silently granting every permission declared in the manifest.
+    """
     allowed_set = set(allowed) & PERMISSIONS
-    source = granted if isinstance(granted, list) else allowed
+    source = granted if isinstance(granted, list) else []
     seen: set[str] = set()
     result: list[str] = []
     for perm in source:
@@ -227,7 +231,9 @@ class PluginManager:
         storage.ensure_base_dirs()
         result: list[dict[str, Any]] = []
         with self._lock:
-            plugins_state = self._state.get("plugins", {})
+            plugins_state = {
+                k: dict(v) for k, v in (self._state.get("plugins") or {}).items() if isinstance(v, dict)
+            }
         for child in sorted(storage.installed_plugins_dir().iterdir(), key=lambda p: p.name.lower()):
             if not child.is_dir():
                 continue
@@ -274,7 +280,12 @@ class PluginManager:
                 "installed_at": st.get("installed_at", 0),
                 "updated_at": st.get("updated_at", 0),
                 "last_error": st.get("last_error", ""),
-                "granted_permissions": _filter_permissions(manifest.permissions, st.get("granted_permissions", manifest.permissions)),
+                "granted_permissions": _filter_permissions(manifest.permissions, st.get("granted_permissions")),
+                "permissions_confirmed": (
+                    st["permissions_confirmed"]
+                    if isinstance(st.get("permissions_confirmed"), bool)
+                    else isinstance(st.get("granted_permissions"), list)
+                ),
             })
         return result
 
@@ -304,7 +315,7 @@ class PluginManager:
                                    author=author, description=description)
 
     # ---------------- install / uninstall ----------------
-    def install(self, source: str, *, grant_permissions: bool = True,
+    def install(self, source: str, *, grant_permissions: bool = False,
                 allow_dependencies: bool = False) -> dict[str, Any]:
         """Install from local .jarvis, local directory, or GitHub URL.
         Dependencies are never auto-installed without allow_dependencies=True (user confirmation).
@@ -346,24 +357,33 @@ class PluginManager:
                 for dep_spec, dep_pkg, dep_manifest in plan:
                     # Recursively install dependency (its transitive deps are in plan already,
                     # but allow_dependencies=True with nested deps could fetch again; install with allow_dependencies=True)
-                    self.install(str(dep_pkg), grant_permissions=grant_permissions, allow_dependencies=True)
+                    self.install(str(dep_pkg), grant_permissions=False, allow_dependencies=True)
                     installed_dep_ids.append(dep_manifest.id)
 
             safe_extract(package_path, install_dir)
             shutil.copy2(package_path, storage.plugin_packages_dir() / f"{storage.sanitize_id(manifest.id)}-{manifest.version}.jarvis")
 
-            st = self._plugin_state(manifest.id)
-            st.update({
-                "enabled": bool(st.get("enabled", False)),
-                "status": "installed",
-                "package_hash": package_hash,
-                "source": origin,
-                "installed_at": st.get("installed_at") or time.time(),
-                "updated_at": time.time(),
-                "last_error": "" if available else f"Runtime {manifest.runtime_name} недоступен: {detail}",
-                "granted_permissions": list(manifest.permissions) if grant_permissions else _filter_permissions(manifest.permissions, st.get("granted_permissions") or []),
-            })
-            self._save_state()
+            with self._lock:
+                st = self._plugin_state(manifest.id)
+                prev_granted = st.get("granted_permissions")
+                prev_confirmed = st.get("permissions_confirmed")
+                confirmed = (
+                    True if grant_permissions
+                    else prev_confirmed if isinstance(prev_confirmed, bool)
+                    else isinstance(prev_granted, list)
+                )
+                st.update({
+                    "enabled": bool(st.get("enabled", False)),
+                    "status": "installed",
+                    "package_hash": package_hash,
+                    "source": origin,
+                    "installed_at": st.get("installed_at") or time.time(),
+                    "updated_at": time.time(),
+                    "last_error": "" if available else f"Runtime {manifest.runtime_name} недоступен: {detail}",
+                    "granted_permissions": list(manifest.permissions) if grant_permissions else _filter_permissions(manifest.permissions, prev_granted or []),
+                    "permissions_confirmed": confirmed,
+                })
+                self._save_state()
             self._log(manifest.id, "info", f"{'Обновлён' if was_update else 'Установлен'} плагин {manifest.name} {manifest.version} из {origin}")
             return self.get_plugin(manifest.id) or {"id": manifest.id}
         finally:
@@ -501,10 +521,11 @@ class PluginManager:
                 rt = self.runtime_registry.get(rt_name)
                 if plugin_id in self._running or (rt is not None and rt.is_running(plugin_id)):
                     self.stop(plugin_id)
-        st = self._plugin_state(plugin_id)
-        st["enabled"] = bool(enabled)
-        st["status"] = "enabled" if enabled else "disabled"
-        self._save_state()
+        with self._lock:
+            st = self._plugin_state(plugin_id)
+            st["enabled"] = bool(enabled)
+            st["status"] = "enabled" if enabled else "disabled"
+            self._save_state()
         self._log(plugin_id, "info", "Включён" if enabled else "Выключен")
         return self.get_plugin(plugin_id) or {"id": plugin_id, "enabled": enabled}
 
@@ -538,9 +559,10 @@ class PluginManager:
 
         available, detail = runtime.is_available()
         if not available:
-            self._plugin_state(manifest.id)["last_error"] = detail
-            self._plugin_state(manifest.id)["status"] = "runtime-missing"
-            self._save_state()
+            with self._lock:
+                self._plugin_state(manifest.id)["last_error"] = detail
+                self._plugin_state(manifest.id)["status"] = "runtime-missing"
+                self._save_state()
             return RuntimeResult(False, error=f"Runtime {manifest.runtime_name} недоступен: {detail}")
 
         context = self._context_for(manifest)
@@ -549,8 +571,9 @@ class PluginManager:
         if not persistent or event in ("load", "unload"):
             self._log(manifest.id, "info", f"Событие {event}: запуск")
         if not persistent:
-            self._plugin_state(manifest.id)["status"] = "running"
-            self._save_state()
+            with self._lock:
+                self._plugin_state(manifest.id)["status"] = "running"
+                self._save_state()
         merged_payload = {"plugin_id": manifest.id, "name": manifest.name, "type": manifest.type}
         merged_payload.update(payload or {})
         try:
@@ -558,50 +581,60 @@ class PluginManager:
         except Exception as exc:
             result = RuntimeResult(False, error=str(exc))
 
-        st = self._plugin_state(manifest.id)
         if persistent:
             try:
                 live = bool(runtime.is_running(manifest.id))
             except Exception:
                 live = False
-            if live and manifest.id not in self._running:
-                self._running[manifest.id] = {"runtime": manifest.runtime_name, "pid_since": time.time()}
-            elif not live:
-                self._running.pop(manifest.id, None)
-            if result.ok:
-                st["last_error"] = ""
-                st["status"] = "stopped" if (event == "unload" or not live) else "running"
-                if event in ("load", "unload"):
-                    self._log(manifest.id, "info", result.message or st["status"])
-            else:
-                if result.data.get("stopped") or result.data.get("terminated") or st.get("status") == "stopped":
+            with self._lock:
+                st = self._plugin_state(manifest.id)
+                if live and manifest.id not in self._running:
+                    self._running[manifest.id] = {"runtime": manifest.runtime_name, "pid_since": time.time()}
+                elif not live:
+                    self._running.pop(manifest.id, None)
+                if result.ok:
+                    st["last_error"] = ""
+                    st["status"] = "stopped" if (event == "unload" or not live) else "running"
+                    is_err = False
+                elif result.data.get("stopped") or result.data.get("terminated") or st.get("status") == "stopped":
                     st["status"] = "stopped"
                     st["last_error"] = ""
+                    is_err = False
                 else:
                     st["status"] = "error"
                     st["last_error"] = result.error or result.message or "Ошибка выполнения"
-                    self._log(manifest.id, "error", st["last_error"])
-                    if result.output and not logs_live:
-                        for line in result.output.splitlines()[-30:]:
-                            self._log(manifest.id, "info", line)
-            self._save_state()
+                    is_err = True
+                status_value = st["status"]
+                last_err = st["last_error"]
+                self._save_state()
+            if result.ok and event in ("load", "unload"):
+                self._log(manifest.id, "info", result.message or status_value)
+            elif is_err:
+                self._log(manifest.id, "error", last_err)
+                if result.output and not logs_live:
+                    for line in result.output.splitlines()[-30:]:
+                        self._log(manifest.id, "info", line)
             return result
 
+        with self._lock:
+            st = self._plugin_state(manifest.id)
+            if result.ok:
+                st["status"] = "ok"
+                st["last_error"] = ""
+            else:
+                st["status"] = "error"
+                st["last_error"] = result.error or result.message
+            self._save_state()
         if result.ok:
-            st["status"] = "ok"
-            st["last_error"] = ""
             if result.output:
                 for line in result.output.splitlines()[-50:]:
                     self._log(manifest.id, "info", line)
             self._log(manifest.id, "info", result.message or f"Событие {event} выполнено")
         else:
-            st["status"] = "error"
-            st["last_error"] = result.error or result.message
             self._log(manifest.id, "error", result.error or result.message or "Ошибка выполнения")
             if result.output:
                 for line in result.output.splitlines()[-30:]:
                     self._log(manifest.id, "info", line)
-        self._save_state()
         return result
 
     def start(self, plugin_id: str, *, timeout: float = 30.0) -> RuntimeResult:
@@ -616,10 +649,11 @@ class PluginManager:
         if not plugin:
             return RuntimeResult(False, error=f"Плагин не найден: {plugin_id}")
         res = self.run(plugin_id, event="unload", payload={"action": "stop"}, timeout=timeout)
-        st = self._plugin_state(plugin_id)
-        st["status"] = "stopped"
-        self._running.pop(plugin_id, None)
-        self._save_state()
+        with self._lock:
+            st = self._plugin_state(plugin_id)
+            st["status"] = "stopped"
+            self._running.pop(plugin_id, None)
+            self._save_state()
         return res
 
     def restart(self, plugin_id: str, *, timeout: float = 30.0) -> RuntimeResult:
@@ -658,9 +692,11 @@ class PluginManager:
 
     def set_granted_permissions(self, plugin_id: str, permissions: list[str]) -> None:
         manifest = self._manifest_for_installed(plugin_id)
-        st = self._plugin_state(manifest.id)
-        st["granted_permissions"] = _filter_permissions(manifest.permissions, permissions)
-        self._save_state()
+        with self._lock:
+            st = self._plugin_state(manifest.id)
+            st["granted_permissions"] = _filter_permissions(manifest.permissions, permissions)
+            st["permissions_confirmed"] = True
+            self._save_state()
 
     # ---------------- diagnostics ----------------
     def doctor(self) -> dict[str, Any]:
