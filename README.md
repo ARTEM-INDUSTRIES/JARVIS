@@ -383,3 +383,8 @@ Contributions, bug reports, and suggestions are welcome. Before opening a pull r
 ## License
 
 This project is distributed under the license in [`LICENSE`](LICENSE).
+
+
+## Plugin CLI
+
+The Go executable supports `jarvis plugin ...` and `jarvis runtime ...`. Build and install instructions are in [docs/plugins/CLI.md](docs/plugins/CLI.md).
