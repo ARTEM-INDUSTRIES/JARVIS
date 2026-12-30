@@ -1,0 +1,5 @@
+# Personal MCP client configuration.
+# This file is copied to your user config directory on first launch.
+# Add only servers you trust. Keep credentials in environment variables.
+mcp:
+  servers: {}
