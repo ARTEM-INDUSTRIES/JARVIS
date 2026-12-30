@@ -10,6 +10,7 @@ import subprocess
 
 import requests
 import yaml
+import keyring
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QThread, QSize
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import (QFileDialog, QDialog,
@@ -317,8 +318,28 @@ class JarvisBackend(QObject):
     def mcpServers(self):
         return self._mcp_servers
 
+    def _load_mcp_secret_env(self):
+        """Load MCP credentials from the OS keyring into configured env placeholders."""
+        path = ensure_user_config()
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        servers = ((data.get("mcp") or {}).get("servers") or {})
+        for server_id, server in servers.items():
+            if not isinstance(server, dict):
+                continue
+            env_name = server.get("secret_env")
+            if not env_name:
+                continue
+            secret = keyring.get_password("Jarvis MCP", str(server_id))
+            if not secret:
+                raise RuntimeError(
+                    f"Для MCP-сервера {server_id} не найден секрет в системном хранилище. "
+                    "Повторно добавь сервер с токеном."
+                )
+            os.environ[str(env_name)] = secret
+
     def _get_mcp_manager(self):
         if self._mcp_manager is None:
+            self._load_mcp_secret_env()
             self._mcp_manager = get_mcp_manager(ensure_user_config())
         return self._mcp_manager
 
@@ -362,13 +383,16 @@ class JarvisBackend(QObject):
         temp.write_text(updated, encoding="utf-8")
         temp.replace(path)
         if self._mcp_manager is not None:
+            self._load_mcp_secret_env()
             self._mcp_manager.reload_config()
 
-    @Slot(str, str, str, str, result=bool)
-    def addMCPServer(self, name, transport, command_or_url, args_json):
+    @Slot(str, str, str, str, str, result=bool)
+    def addMCPServer(self, name, transport, command_or_url, args_json, secret=""):
         name = str(name).strip()
         transport = str(transport).strip()
         command_or_url = str(command_or_url).strip()
+        secret = str(secret)
+        secret_saved = False
         try:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,47}", name):
                 raise ValueError("ID сервера: 1–48 символов (латиница, цифры, . _ -).")
@@ -383,19 +407,32 @@ class JarvisBackend(QObject):
                     raise ValueError("Аргументы STDIO должны быть JSON-массивом строк.")
                 if not command_or_url:
                     raise ValueError("Укажи команду запуска STDIO-сервера.")
+                if secret:
+                    raise ValueError("Поле токена предназначено для Streamable HTTP. Для STDIO передавай секрет через env-переменные сервера.")
                 entry = {"transport": "stdio", "enabled": False, "command": command_or_url, "args": args}
             elif transport == "streamable_http":
                 if not command_or_url.startswith(("https://", "http://")):
                     raise ValueError("Укажи полный HTTP(S) URL MCP-сервера.")
                 entry = {"transport": "streamable_http", "enabled": False, "url": command_or_url}
+                if secret:
+                    env_name = "JARVIS_MCP_SECRET_" + hashlib.sha256(name.encode("utf-8")).hexdigest()[:16].upper()
+                    keyring.set_password("Jarvis MCP", name, secret)
+                    secret_saved = True
+                    entry["secret_env"] = env_name
+                    entry["headers"] = {"Authorization": "Bearer " + chr(36) + "{" + env_name + "}"}
             else:
                 raise ValueError("Неизвестный тип транспорта MCP.")
             servers[name] = entry
             self._save_mcp_servers(servers)
-            self._set_message("MCP-сервер добавлен в локальный config.yaml.")
+            self._set_message("MCP-сервер добавлен. Секрет сохранён в системном хранилище." if secret else "MCP-сервер добавлен в локальный config.yaml.")
             self.refreshMCPServers()
             return True
         except Exception as exc:
+            if secret_saved:
+                try:
+                    keyring.delete_password("Jarvis MCP", name)
+                except Exception:
+                    log.warning("Could not roll back MCP credential for %s", name)
             self._set_message("Не удалось добавить MCP-сервер: " + str(exc))
             return False
 
@@ -421,7 +458,15 @@ class JarvisBackend(QObject):
                 return
             if self._mcp_manager is not None:
                 self._mcp_manager.disconnect_server(str(server_id))
-            servers.pop(str(server_id), None)
+            removed = servers.pop(str(server_id), None)
+            if isinstance(removed, dict):
+                secret_env = removed.get("secret_env")
+                if secret_env:
+                    os.environ.pop(str(secret_env), None)
+                    try:
+                        keyring.delete_password("Jarvis MCP", str(server_id))
+                    except Exception:
+                        log.info("No stored MCP credential to remove for %s", server_id)
             self._save_mcp_servers(servers)
             self.refreshMCPServers()
             self._set_message("MCP-сервер удалён из локального config.yaml.")
