@@ -1,6 +1,7 @@
 """JARVIS MCP client integration. This package never exposes an MCP server."""
 from __future__ import annotations
 
+import atexit
 import os
 import threading
 from pathlib import Path
@@ -23,4 +24,5 @@ def get_mcp_manager(config_path: str | Path | None = None, *, allow_stdio: bool 
                 Path(config_path).expanduser() if config_path else Path(__file__).resolve().parents[1] / "config.yaml"
             )
             _manager = MCPManager(path, allow_stdio=allow_stdio)
+            atexit.register(_manager.close)
         return _manager
