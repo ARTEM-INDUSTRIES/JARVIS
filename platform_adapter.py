@@ -10,9 +10,12 @@ import os
 import platform as _platform
 import re
 import shutil
+import signal
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 
@@ -33,6 +36,127 @@ def detect_platform() -> str:
     if name == "linux":
         return "linux"
     return "unsupported"
+
+
+def plugin_data_root(app_name: str = "Jarvis") -> Path:
+    """Return per-user plugin data root; on Android stays inside app-private storage."""
+    override = os.environ.get("JARVIS_PLUGIN_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    plat = detect_platform()
+    if plat == "windows":
+        base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+        return base / app_name
+    if plat == "android":
+        base = Path(os.environ.get("ANDROID_APP_PRIVATE_DIR") or Path.home())
+        return base / ".local" / "share" / app_name.lower()
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / app_name
+    base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    return base / app_name.lower()
+
+
+def supports_plugin_subprocesses() -> bool:
+    """External plugin processes (Lua, job.run, git, interpreters) are disabled on Android."""
+    return detect_platform() != "android" and os.name in {"posix", "nt"}
+
+
+def ensure_plugin_subprocess_allowed(operation: str = "Запуск внешнего процесса") -> None:
+    if not supports_plugin_subprocesses():
+        plat = detect_platform()
+        raise UnsupportedPlatformError(
+            f"{operation} плагинов недоступно на платформе {plat}: shell и внешние процессы отключены."
+        )
+
+
+def find_executable(name: str) -> str | None:
+    return shutil.which(name)
+
+
+def plugin_popen_kwargs(*, isolate: bool = True, memory_limit_mb: int | None = 512,
+                        nofile_limit: int | None = 64) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        if isolate:
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        return kwargs
+    if isolate:
+        kwargs["start_new_session"] = True
+    if memory_limit_mb or nofile_limit:
+        def _limits() -> None:
+            try:
+                import resource
+                if memory_limit_mb:
+                    limit = int(memory_limit_mb) * 1024 * 1024
+                    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+                if nofile_limit:
+                    nofile = int(nofile_limit)
+                    resource.setrlimit(resource.RLIMIT_NOFILE, (nofile, nofile))
+            except Exception:
+                pass
+        kwargs["preexec_fn"] = _limits
+    return kwargs
+
+
+def kill_process_tree(proc: subprocess.Popen | None, *, timeout: float = 2.0) -> None:
+    """Forcefully terminate a process and its children without blocking indefinitely."""
+    if proc is None:
+        return
+    if proc.poll() is None:
+        if os.name == "nt":
+            try:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                               capture_output=True, timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+    try:
+        proc.wait(timeout=timeout)
+    except Exception:
+        pass
+
+
+def run_plugin_command(argv: list[str] | tuple[str, ...], *, timeout: float = 30.0,
+                       input_text: str | None = None, cwd: str | Path | None = None,
+                       env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """Run a process without shell; on timeout kill the whole process tree before reaping."""
+    ensure_plugin_subprocess_allowed()
+    if not isinstance(argv, (list, tuple)) or not argv:
+        raise ValueError("Команда должна быть непустым списком аргументов")
+    cmd = [str(arg) for arg in argv]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        shell=False,
+        cwd=str(cwd) if cwd is not None else None,
+        env=env,
+        **plugin_popen_kwargs(isolate=True, memory_limit_mb=None, nofile_limit=None),
+    )
+    try:
+        out, err = proc.communicate(input=input_text, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_process_tree(proc, timeout=2.0)
+        try:
+            out, err = proc.communicate(timeout=2.0)
+        except Exception:
+            out, err = "", ""
+        raise subprocess.TimeoutExpired(cmd, timeout, output=out or "", stderr=err or "") from None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out or "", err or "")
 
 
 def _quote_ps(value: str) -> str:

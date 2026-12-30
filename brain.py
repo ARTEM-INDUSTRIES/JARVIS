@@ -86,7 +86,7 @@ def rms(x):
 
 # ------------------------------------------------------------------ the brain
 class Brain(threading.Thread):
-    def __init__(self, cfg, ui, set_amp, base_dir, todo_manager=None):
+    def __init__(self, cfg, ui, set_amp, base_dir, todo_manager=None, plugin_manager=None):
         super().__init__(daemon=True)
         self.cfg = cfg
         self.ui = ui                    # Bridge with mood / caption / speaking signals
@@ -94,6 +94,7 @@ class Brain(threading.Thread):
         self.base_dir = Path(base_dir)
         self.commands = CommandManager(self.base_dir)
         self.todo_manager = todo_manager
+        self.plugin_manager = plugin_manager
         self.talk_now = threading.Event()
         self.stop_event = threading.Event()
         self.tts_active = threading.Event()
@@ -557,6 +558,43 @@ class Brain(threading.Thread):
             log.warning("Could not translate built-in command response: %s", exc)
             return text
 
+    def _try_plugin_voice(self, user_text):
+        """Allow enabled plugins to handle a voice phrase via event hooks."""
+        try:
+            plugins = self.plugin_manager.list_installed()
+        except Exception:
+            log.debug("Plugin listing failed", exc_info=True)
+            return False
+        for plugin in plugins:
+            if not plugin.get("enabled"):
+                continue
+            if plugin.get("type") not in {"voice", "command", "custom"}:
+                continue
+            try:
+                res = self.plugin_manager.run(
+                    plugin["id"],
+                    event="voice",
+                    payload={"text": user_text, "transcript": user_text},
+                    timeout=20.0,
+                )
+            except Exception:
+                log.exception("Plugin voice event failed: %s", plugin.get("id"))
+                continue
+            if not res.ok:
+                continue
+            value = res.data.get("value")
+            answer = None
+            if isinstance(value, dict):
+                if value.get("handled") or value.get("response"):
+                    answer = str(value.get("response") or "")
+            elif isinstance(value, str) and value.strip():
+                answer = value.strip()
+            if answer:
+                self.show(caption=answer, seconds=6.0)
+                self.speak_text(answer)
+                return True
+        return False
+
     def reply(self, user_text):
         # Detect language before dispatch so built-in commands use it too.
         cyrillic = len(re.findall(r"[А-Яа-яЁё]", user_text))
@@ -628,6 +666,11 @@ class Brain(threading.Thread):
                 speak_q.put(None)
                 speaker.join()
                 log.info("To-Do command result: %s", todo_response)
+                return
+
+        if self.plugin_manager is not None:
+            handled_plugin = self._try_plugin_voice(user_text)
+            if handled_plugin:
                 return
 
         command = self.commands.dispatch(user_text)
