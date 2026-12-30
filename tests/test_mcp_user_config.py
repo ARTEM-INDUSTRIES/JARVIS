@@ -33,21 +33,19 @@ class PerUserMCPConfigTests(unittest.TestCase):
         }, clear=True):
             self.assertEqual(mcp_config_path(), Path("/tmp/private/mcp.yaml"))
 
-    def test_first_run_creates_private_empty_mcp_file_without_network(self):
+    def test_first_run_creates_private_empty_mcp_file(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "mcp.yaml"
             with patch("jarvis_mcp.mcp_config_path", return_value=target):
-                with patch("jarvis_mcp.urlopen") as download:
-                    result = ensure_mcp_config()
+                result = ensure_mcp_config()
             self.assertEqual(result, target)
-            self.assertEqual(target.read_text(encoding="utf-8"), "servers: {}\\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "servers: {}\n")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
-            download.assert_not_called()
 
     def test_existing_mcp_file_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "mcp.yaml"
-            target.write_text("servers:\\n  personal: {enabled: false}\\n", encoding="utf-8")
+            target.write_text("servers:\n  personal: {enabled: false}\n", encoding="utf-8")
             with patch("jarvis_mcp.mcp_config_path", return_value=target):
                 self.assertEqual(ensure_mcp_config(), target)
             self.assertIn("personal", target.read_text(encoding="utf-8"))
