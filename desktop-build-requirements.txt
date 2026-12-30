@@ -1,6 +1,7 @@
 -r ci-requirements.txt
 # Linux AppImage uses PyInstaller; Windows pyside6-deploy still uses Nuitka.
 openwakeword
+rapidfuzz>=3.9,<4
 faster-whisper
 ddgs
 onnxruntime

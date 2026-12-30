@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import requests
 import sounddevice as sd
+from rapidfuzz import fuzz
 
 from eyes import MOODS
 from agent_tools import agent_chat
@@ -102,6 +103,7 @@ class Brain(threading.Thread):
         self.noise = 150.0
         self.last_active = time.monotonic()
         self.sleep_state = 0
+        self.wake_names: list[str] = []
         if hasattr(self.ui, "securityResult"):
             self.ui.securityResult.connect(self.handle_security_result)
 
@@ -178,6 +180,7 @@ class Brain(threading.Thread):
         from openwakeword.model import Model
         words = [str(self.path(w)) if str(w).endswith((".onnx", ".tflite")) else w
                  for w in c["wake"]["words"]]
+        self.wake_names = [Path(w).stem.split("_v0")[0].replace("_", " ") for w in c["wake"]["words"]]
         try:
             self.oww = Model(wakeword_models=words, inference_framework="onnx")
         except Exception:
@@ -359,6 +362,14 @@ class Brain(threading.Thread):
             if score >= thr:
                 log.info("Wake word %s (%.2f)", word, score)
                 self.conversation()
+            elif self.wake_names:
+                best_ratio = max(fuzz.ratio(word.lower(), wn.lower()) for wn in self.wake_names)
+                if best_ratio >= 75:
+                    matched = next(wn for wn in self.wake_names if fuzz.ratio(word.lower(), wn.lower()) == best_ratio)
+                    log.info("Wake word fuzzy match: «%s» → «%s» (%.0f%%)", word, matched, best_ratio)
+                    self.conversation()
+                else:
+                    self.idle_check()
             else:
                 self.idle_check()
 
