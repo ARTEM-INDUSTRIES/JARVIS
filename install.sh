@@ -29,7 +29,7 @@ if [[ "$PRE_RELEASE" == 1 ]]; then
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
     "https://api.github.com/repos/ARTEM-INDUSTRIES/JARVIS/releases?per_page=100" |
-    python3 -c 'import json,sys; releases=json.load(sys.stdin); release=next((r for r in releases if r.get("prerelease") and not r.get("draft")), None); print(release["tarball_url"] if release else "")') )"
+    python3 -c 'import json,sys; releases=json.load(sys.stdin); release=next((r for r in releases if r.get("prerelease") and not r.get("draft")), None); print(release["tarball_url"] if release else "")')"
   if [[ -z "$RELEASE_URL" ]]; then
     echo "No published Jarvis pre-release was found." >&2
     exit 1
