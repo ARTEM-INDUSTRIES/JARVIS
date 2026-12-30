@@ -41,6 +41,11 @@ def project_root() -> Path:
     return WORKSPACE.resolve()
 
 
+def _mcp_manager():
+    config_path = os.environ.get("JARVIS_CONFIG") or (project_root() / "config.yaml")
+    return get_mcp_manager(config_path, allow_stdio=PLATFORM.system != "android")
+
+
 def roots():
     candidates = [WORKSPACE.resolve(), project_root()]
     result = []
@@ -517,7 +522,7 @@ def execute(name, args, workspace):
     args = args if isinstance(args, dict) else {}
     try:
         if name.startswith("mcp__"):
-            manager = get_mcp_manager(allow_stdio=PLATFORM.system != "android")
+            manager = _mcp_manager()
             metadata = manager.tool_metadata(name)
             if metadata is None:
                 return "MCP-инструмент больше недоступен. Обнови список подключённых серверов."
