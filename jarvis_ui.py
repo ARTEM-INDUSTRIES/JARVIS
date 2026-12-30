@@ -19,6 +19,7 @@ from brain import Brain
 from weather import load_api_key, save_api_key
 from todo_manager import TodoManager
 from security_core import encrypt_path_auto, decrypt_vault_auto
+from jarvis_mcp import ensure_user_config, get_mcp_manager
 
 log = logging.getLogger("buddy.ui")
 HERE = Path(__file__).resolve().parent
@@ -146,6 +147,20 @@ class GGUFImportWorker(QThread):
             self.completed.emit(False, "", str(exc))
 
 
+class MCPTaskWorker(QThread):
+    completed = Signal(object, str)
+
+    def __init__(self, operation, parent=None):
+        super().__init__(parent)
+        self.operation = operation
+
+    def run(self):
+        try:
+            self.completed.emit(self.operation(), "")
+        except Exception as exc:
+            self.completed.emit(None, str(exc))
+
+
 class JarvisBackend(QObject):
     moodChanged = Signal()
     captionChanged = Signal()
@@ -159,6 +174,7 @@ class JarvisBackend(QObject):
     settingsMessageChanged = Signal()
     importRunningChanged = Signal()
     weatherSettingsChanged = Signal()
+    mcpServersChanged = Signal()
     talkRequested = Signal()
     muteRequested = Signal(bool)
     todoChanged = Signal()
@@ -190,6 +206,9 @@ class JarvisBackend(QObject):
         self._weather_city = str(weather_cfg.get("city", ""))
         self._weather_units = str(weather_cfg.get("units", "imperial"))
         self._weather_key_configured = bool(load_api_key())
+        self._mcp_manager = None
+        self._mcp_servers = []
+        self._mcp_workers = []
 
         bridge.mood.connect(self.setMood)
         bridge.caption.connect(self.setCaption)
@@ -293,6 +312,121 @@ class JarvisBackend(QObject):
     @Property(bool, notify=weatherSettingsChanged)
     def weatherKeyConfigured(self):
         return self._weather_key_configured
+
+    @Property("QVariantList", notify=mcpServersChanged)
+    def mcpServers(self):
+        return self._mcp_servers
+
+    def _get_mcp_manager(self):
+        if self._mcp_manager is None:
+            self._mcp_manager = get_mcp_manager(ensure_user_config())
+        return self._mcp_manager
+
+    def _run_mcp_task(self, operation):
+        worker = MCPTaskWorker(operation, self)
+        self._mcp_workers.append(worker)
+        def completed(result, error, current=worker):
+            try:
+                self._mcp_workers.remove(current)
+            except ValueError:
+                pass
+            if error:
+                self._set_message("MCP: " + error)
+            elif result is not None:
+                self._mcp_servers = result if isinstance(result, list) else self._mcp_servers
+                self.mcpServersChanged.emit()
+                self._set_message("MCP: операция выполнена.")
+        worker.completed.connect(completed)
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    @Slot()
+    def refreshMCPServers(self):
+        self._run_mcp_task(lambda: self._get_mcp_manager().server_statuses())
+
+    def _save_mcp_servers(self, servers):
+        path = ensure_user_config()
+        original = path.read_text(encoding="utf-8")
+        rendered = yaml.safe_dump({"mcp": {"servers": servers}}, allow_unicode=True, sort_keys=False)
+        lines = original.splitlines(keepends=True)
+        top_re = re.compile(r"^[^\s#][^:]*\s*:")
+        start = next((i for i, line in enumerate(lines) if re.match(r"^mcp\s*:", line.rstrip("\r\n"))), None)
+        if start is None:
+            if original and not original.endswith("\n"):
+                original += "\n"
+            updated = original + ("\n" if original and not original.endswith("\n\n") else "") + rendered
+        else:
+            end = next((i for i in range(start + 1, len(lines)) if top_re.match(lines[i])), len(lines))
+            updated = "".join(lines[:start]) + rendered + "".join(lines[end:])
+        temp = path.with_suffix(".yaml.tmp")
+        temp.write_text(updated, encoding="utf-8")
+        temp.replace(path)
+        if self._mcp_manager is not None:
+            self._mcp_manager.reload_config()
+
+    @Slot(str, str, str, str, result=bool)
+    def addMCPServer(self, name, transport, command_or_url, args_json):
+        name = str(name).strip()
+        transport = str(transport).strip()
+        command_or_url = str(command_or_url).strip()
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,47}", name):
+                raise ValueError("ID сервера: 1–48 символов (латиница, цифры, . _ -).")
+            path = ensure_user_config()
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            servers = ((data.get("mcp") or {}).get("servers") or {})
+            if name in servers:
+                raise ValueError("Сервер с таким ID уже существует.")
+            if transport == "stdio":
+                args = json.loads(args_json or "[]")
+                if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+                    raise ValueError("Аргументы STDIO должны быть JSON-массивом строк.")
+                if not command_or_url:
+                    raise ValueError("Укажи команду запуска STDIO-сервера.")
+                entry = {"transport": "stdio", "enabled": False, "command": command_or_url, "args": args}
+            elif transport == "streamable_http":
+                if not command_or_url.startswith(("https://", "http://")):
+                    raise ValueError("Укажи полный HTTP(S) URL MCP-сервера.")
+                entry = {"transport": "streamable_http", "enabled": False, "url": command_or_url}
+            else:
+                raise ValueError("Неизвестный тип транспорта MCP.")
+            servers[name] = entry
+            self._save_mcp_servers(servers)
+            self._set_message("MCP-сервер добавлен в локальный config.yaml.")
+            self.refreshMCPServers()
+            return True
+        except Exception as exc:
+            self._set_message("Не удалось добавить MCP-сервер: " + str(exc))
+            return False
+
+    @Slot(str)
+    def connectMCPServer(self, server_id):
+        self._run_mcp_task(lambda: (self._get_mcp_manager().connect_server(str(server_id)), self._get_mcp_manager().server_statuses())[1])
+
+    @Slot(str)
+    def disconnectMCPServer(self, server_id):
+        def operation():
+            manager = self._get_mcp_manager()
+            manager.disconnect_server(str(server_id))
+            return manager.server_statuses()
+        self._run_mcp_task(operation)
+
+    @Slot(str)
+    def removeMCPServer(self, server_id):
+        try:
+            path = ensure_user_config()
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            servers = ((data.get("mcp") or {}).get("servers") or {})
+            if server_id not in servers:
+                return
+            if self._mcp_manager is not None:
+                self._mcp_manager.disconnect_server(str(server_id))
+            servers.pop(str(server_id), None)
+            self._save_mcp_servers(servers)
+            self.refreshMCPServers()
+            self._set_message("MCP-сервер удалён из локального config.yaml.")
+        except Exception as exc:
+            self._set_message("Не удалось удалить MCP-сервер: " + str(exc))
 
     def _set_message(self, message):
         if message != self._settings_message:
