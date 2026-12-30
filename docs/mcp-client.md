@@ -11,15 +11,19 @@ The implementation uses the official MCP Python SDK (package mcp). It does not i
 
 ## Per-user configuration
 
-The repository contains the starter template at `config/mcp.example.yaml`. On first use, JARVIS copies it to a private configuration file for the current OS user:
+On first MCP use, JARVIS downloads the starter YAML directly from the repository's main branch:
 
-- Linux: `~/.config/jarvis/mcp.yaml` (or `$XDG_CONFIG_HOME/jarvis/mcp.yaml`)
-- Windows: `%APPDATA%\\Jarvis\\mcp.yaml`
-- macOS: `~/Library/Application Support/Jarvis/mcp.yaml`
+https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/config/mcp.example.yaml
 
-Each OS account gets its own file. JARVIS never overwrites an existing personal file when starting or updating. Edit this local file to add MCP servers; do not edit the repository template. The file is created with owner-only permissions on POSIX systems.
+It saves a separate file for the current OS user:
 
-To use another path, set `JARVIS_MCP_CONFIG` to the desired YAML file before launching JARVIS.
+- Linux: ~/.config/jarvis/mcp.yaml (or $XDG_CONFIG_HOME/jarvis/mcp.yaml)
+- Windows: %APPDATA%/Jarvis/mcp.yaml
+- macOS: ~/Library/Application Support/Jarvis/mcp.yaml
+
+The download happens only when the local file does not exist. JARVIS never replaces personal edits on startup or update. If GitHub is unavailable on first run, MCP initialization reports an error and retries on a later launch; an existing local file continues to work offline. The file is created with owner-only permissions on POSIX systems.
+
+For a fork or another template source, set JARVIS_MCP_TEMPLATE_URL to an HTTPS raw-file URL. For a private repository, set JARVIS_GITHUB_TOKEN to a token with read-only Contents access; do not put the token in YAML. To store the personal file elsewhere, set JARVIS_MCP_CONFIG to the desired path.
 
 Example:
 
@@ -41,11 +45,11 @@ Example:
           headers:
             Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
 
-Set `enabled: true` only for servers you trust and want JARVIS to connect to automatically. STDIO launches the configured executable as a subprocess without invoking a shell. On Android, STDIO is disabled; remote Streamable HTTP remains available.
+Set enabled: true only for servers you trust and want JARVIS to connect to automatically. STDIO launches the configured executable as a subprocess without invoking a shell. On Android, STDIO is disabled; remote Streamable HTTP remains available.
 
-Use environment variables for secrets. For example, set `MCP_REMOTE_TOKEN` in the environment before launching JARVIS. Do not commit credentials to YAML files.
+Use environment variables for secrets. For example, set MCP_REMOTE_TOKEN in the environment before launching JARVIS. Do not commit credentials to YAML files.
 
-Remote plain HTTP endpoints are rejected by default. Use HTTPS, or explicitly set `allow_insecure_http: true` for a trusted development endpoint. Localhost HTTP is allowed.
+Remote plain HTTP endpoints are rejected by default. Use HTTPS, or explicitly set allow_insecure_http: true for a trusted development endpoint. Localhost HTTP is allowed.
 
 ## Agent integration and approvals
 
@@ -71,7 +75,7 @@ The manager keeps sessions alive on its own asyncio thread and closes them durin
 ## Limitations
 
 - OAuth authorization flows and interactive elicitation are not exposed in the JARVIS UI yet.
-- MCP server configuration is currently edited in the per-user `mcp.yaml`; there is no GUI editor yet.
+- MCP server configuration is edited in the per-user mcp.yaml; there is no GUI editor yet.
 - A server must be enabled in the personal configuration before automatic connection.
 - Every tool call requires confirmation; per-tool trust policies are not configurable yet.
 - MCP Apps and sampling are not exposed to the agent.
