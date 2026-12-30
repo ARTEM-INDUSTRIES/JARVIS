@@ -85,16 +85,36 @@ def cmd_plugin_run(args: argparse.Namespace) -> int:
         manifest = load_manifest(path / "manifest.yaml") if path.is_dir() else validate_package(path)
         existing = mgr.get_plugin(manifest.id)
         if not existing:
-            mgr.install(str(path), grant_permissions=True)
+            mgr.install(str(path), grant_permissions=False)
             temp_installed = not args.keep_installed
         else:
-            # update/reinstall from source for run
-            mgr.install(str(path), grant_permissions=True)
+            # Refresh from source without changing previously granted permissions.
+            mgr.install(str(path), grant_permissions=False)
         plugin_id = manifest.id
     else:
         # treat as plugin id
         plugin_id = str(args.path)
     try:
+        item = mgr.get_plugin(plugin_id)
+        if item:
+            requested = set(item.get("permissions") or [])
+            granted = set(item.get("granted_permissions") or [])
+            missing = sorted(requested - granted)
+            if missing and args.grant_permissions:
+                mgr.set_granted_permissions(plugin_id, sorted(granted | requested))
+                missing = []
+            if missing:
+                print("Плагину требуются права: " + ", ".join(missing))
+                if sys.stdin and sys.stdin.isatty():
+                    answer = input("Выдать перечисленные права этому плагину? [y/N]: ").strip().lower()
+                    if answer in {"y", "yes", "д", "да"}:
+                        mgr.set_granted_permissions(plugin_id, sorted(granted | requested))
+                    else:
+                        print("Запуск отменён. Выдать права можно через jarvis plugin grant.", file=sys.stderr)
+                        return 3
+                else:
+                    print("В интерактивном терминале подтвердите права или заранее используйте jarvis plugin grant.", file=sys.stderr)
+                    return 3
         result = mgr.run(plugin_id, event=args.event, payload={"input": args.input or ""}, timeout=args.timeout)
         if result.output:
             print(result.output)
@@ -115,7 +135,7 @@ def cmd_plugin_install(args: argparse.Namespace) -> int:
     from .dependencies import DependencyConfirmationError
     mgr = _manager()
     try:
-        info = mgr.install(args.source, grant_permissions=not args.no_permissions,
+        info = mgr.install(args.source, grant_permissions=args.grant_permissions and not args.no_permissions,
                            allow_dependencies=args.yes_deps)
     except DependencyConfirmationError as exc:
         print("Модуль требует зависимости:")
@@ -133,13 +153,52 @@ def cmd_plugin_install(args: argparse.Namespace) -> int:
         if answer not in {"y", "yes", "д", "да"}:
             print("Установка отменена пользователем.", file=sys.stderr)
             return 3
-        info = mgr.install(args.source, grant_permissions=not args.no_permissions,
+        info = mgr.install(args.source, grant_permissions=args.grant_permissions and not args.no_permissions,
                            allow_dependencies=True)
     print(f"Установлен: {info.get('name')} ({info.get('id')}) v{info.get('version')}")
     print(f"Runtime: {info.get('runtime')}  Тип: {info.get('type')}")
     print(f"Путь: {info.get('install_dir')}")
+    requested = info.get("permissions") or []
+    granted = set(info.get("granted_permissions") or [])
+    missing = [permission for permission in requested if permission not in granted]
+    if missing:
+        print("Права пока не выданы: " + ", ".join(missing))
+        print(f"Выдать их можно: jarvis plugin grant {info.get('id')} " + " ".join(missing))
     if info.get("last_error"):
         print(f"Предупреждение: {info.get('last_error')}", file=sys.stderr)
+    return 0
+
+
+def cmd_plugin_permissions(args: argparse.Namespace) -> int:
+    mgr = _manager()
+    item = mgr.get_plugin(args.id)
+    if not item:
+        print(f"Плагин не найден: {args.id}", file=sys.stderr)
+        return 1
+    requested = item.get("permissions") or []
+    granted = set(item.get("granted_permissions") or [])
+    print(f"Плагин: {item.get('name')} ({args.id})")
+    for permission in requested:
+        print(f"  {'[x]' if permission in granted else '[ ]'} {permission}")
+    if not requested:
+        print("  Права не требуются")
+    return 0
+
+
+def cmd_plugin_grant(args: argparse.Namespace) -> int:
+    mgr = _manager()
+    item = mgr.get_plugin(args.id)
+    if not item:
+        print(f"Плагин не найден: {args.id}", file=sys.stderr)
+        return 1
+    requested = set(item.get("permissions") or [])
+    invalid = sorted(set(args.permissions) - requested)
+    if invalid:
+        print("Плагин не запрашивает эти права: " + ", ".join(invalid), file=sys.stderr)
+        return 2
+    current = set(item.get("granted_permissions") or [])
+    mgr.set_granted_permissions(args.id, sorted(current | set(args.permissions)))
+    print("Выданы права: " + ", ".join(args.permissions))
     return 0
 
 
@@ -334,8 +393,8 @@ def cmd_plugin_update(args: argparse.Namespace) -> int:
             print(f"- {p['id']}: источник не сохранён, пропуск")
             continue
         try:
-            mgr.install(source, grant_permissions=True)
-            print(f"- {p['id']}: обновлён из {source}")
+            mgr.install(source, grant_permissions=False)
+            print(f"- {p['id']}: обновлён из {source} (существующие разрешения сохранены)")
             updated += 1
         except Exception as exc:
             print(f"- {p['id']}: ошибка обновления: {exc}", file=sys.stderr)
@@ -560,14 +619,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--input", default="")
     p.add_argument("--timeout", type=float, default=30.0)
     p.add_argument("--keep-installed", action="store_true")
+    p.add_argument("--grant-permissions", action="store_true", help="Явно выдать все разрешения из manifest.yaml")
     p.set_defaults(func=cmd_plugin_run)
 
     p = psub.add_parser("install", help="Установить плагин")
     p.add_argument("source", help="Путь к .jarvis/директории или GitHub URL")
-    p.add_argument("--no-permissions", action="store_true")
+    p.add_argument("--grant-permissions", action="store_true", help="Явно выдать все запрошенные плагином разрешения")
+    p.add_argument("--no-permissions", action="store_true", help="Не выдавать разрешения (режим по умолчанию)")
     p.add_argument("--yes-deps", action="store_true", help="Подтвердить установку зависимостей")
     p.add_argument("--no-deps", action="store_true", help="Запретить установку зависимостей")
     p.set_defaults(func=cmd_plugin_install)
+
+    p = psub.add_parser("permissions", help="Показать запрошенные и выданные права")
+    p.add_argument("id")
+    p.set_defaults(func=cmd_plugin_permissions)
+
+    p = psub.add_parser("grant", help="Выдать выбранные права плагину")
+    p.add_argument("id")
+    p.add_argument("permissions", nargs="+")
+    p.set_defaults(func=cmd_plugin_grant)
 
     p = psub.add_parser("uninstall", help="Удалить плагин")
     p.add_argument("id")
