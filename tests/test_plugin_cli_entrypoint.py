@@ -21,6 +21,25 @@ class PluginCliEntrypointTests(unittest.TestCase):
                 self.assertEqual(args.plugin_cmd, command)
                 self.assertTrue(callable(args.func))
 
+    def test_permission_management_commands_are_registered(self) -> None:
+        parser = build_parser()
+        permissions = parser.parse_args(["plugin", "permissions", "demo.plugin"])
+        self.assertEqual(permissions.plugin_cmd, "permissions")
+        grant = parser.parse_args(["plugin", "grant", "demo.plugin", "voice.speak"])
+        self.assertEqual(grant.plugin_cmd, "grant")
+        self.assertEqual(grant.permissions, ["voice.speak"])
+
+    def test_permission_grants_are_opt_in(self) -> None:
+        parser = build_parser()
+        install = parser.parse_args(["plugin", "install", "./demo.jarvis"])
+        self.assertFalse(install.grant_permissions)
+        install_with_grant = parser.parse_args(
+            ["plugin", "install", "./demo.jarvis", "--grant-permissions"]
+        )
+        self.assertTrue(install_with_grant.grant_permissions)
+        run = parser.parse_args(["plugin", "run", "./demo-plugin"])
+        self.assertFalse(run.grant_permissions)
+
     def test_runtime_commands_are_registered(self) -> None:
         args = build_parser().parse_args(["runtime", "list"])
         self.assertEqual(args.command, "runtime")
