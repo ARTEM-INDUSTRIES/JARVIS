@@ -69,6 +69,8 @@ The build command prints the path to the generated `.jarvis` archive. Install it
 | `jarvis plugin uninstall ID` | Uninstall a plugin |
 | `jarvis plugin list` | List installed plugins |
 | `jarvis plugin info ID_OR_PATH` | Show plugin details |
+| `jarvis plugin permissions ID` | Show requested and granted permissions |
+| `jarvis plugin grant ID PERMISSION...` | Grant selected permissions requested by the plugin |
 | `jarvis plugin enable ID` / `disable ID` | Enable or disable a plugin |
 | `jarvis plugin start ID` / `stop ID` / `restart ID` | Manage a persistent plugin process |
 | `jarvis plugin logs ID` | Show plugin logs |
@@ -86,7 +88,8 @@ Use `--help` on any command to see its options. Commands that support machine-re
 
 ## Safety
 
-- Review requested permissions before granting them. Installation does not implicitly grant plugin permissions.
+- Installation does not grant plugin permissions by default. Review them with `jarvis plugin permissions ID`, then grant only selected permissions with `jarvis plugin grant ID PERMISSION...`.
+- `jarvis plugin install SOURCE --grant-permissions` and `jarvis plugin run PATH --grant-permissions` explicitly grant every permission declared by that plugin. Avoid these flags for plugins you have not reviewed.
 - Installing dependencies requires explicit confirmation. Use `--yes-deps` only after reviewing dependency sources.
 - Running a local project through `plugin run` may temporarily install it and remove that temporary installation when the command exits. Use `--keep-installed` to retain it.
 - Android intentionally does not support launching external plugin runtimes or arbitrary shell commands.
