@@ -506,6 +506,7 @@ ApplicationWindow {
             if (page === "settings") {
                 jarvis.refreshInputDevices()
                 jarvis.refreshModels()
+                jarvis.refreshMCPServers()
             }
         }
         background: Rectangle {
@@ -717,6 +718,64 @@ ApplicationWindow {
             ColumnLayout {
                 width: panel.width - 54
                 spacing: 11
+
+
+                Text { text: "MCP SERVERS"; color: "#76DDEB"; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1.4 }
+                Text { text: "Подключай внешние инструменты через MCP. Конфигурация сохраняется в пользовательский config.yaml."; color: "#8EAABB"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Button {
+                    Layout.fillWidth: true
+                    text: "ОБНОВИТЬ СПИСОК MCP"
+                    onClicked: jarvis.refreshMCPServers()
+                }
+                Repeater {
+                    model: jarvis.mcpServers
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: mcpCard.implicitHeight + 20
+                        radius: 11
+                        color: "#0B1722"
+                        border.color: modelData.state === "connected" ? "#287D70" : "#285168"
+                        ColumnLayout {
+                            id: mcpCard
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: modelData.name || modelData.id; color: "#D7EAF3"; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
+                                Text { text: modelData.state === "connected" ? "CONNECTED" : modelData.state.toUpperCase(); color: modelData.state === "connected" ? "#79D8B5" : "#D6A36B"; font.pixelSize: 9; font.bold: true }
+                            }
+                            Text { text: modelData.transport + " · Tools: " + modelData.tools; color: "#7896A8"; font.pixelSize: 10 }
+                            Text { visible: !!modelData.error; text: modelData.error; color: "#E49A9A"; font.pixelSize: 9; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Button { text: modelData.state === "connected" ? "ОТКЛЮЧИТЬ" : "ПОДКЛЮЧИТЬ"; onClicked: modelData.state === "connected" ? jarvis.disconnectMCPServer(modelData.id) : jarvis.connectMCPServer(modelData.id) }
+                                Button { text: "УДАЛИТЬ"; onClicked: jarvis.removeMCPServer(modelData.id) }
+                            }
+                        }
+                    }
+                }
+                Text { text: "ДОБАВИТЬ MCP-СЕРВЕР"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.1 }
+                TextField { id: mcpServerId; Layout.fillWidth: true; placeholderText: "ID сервера, например filesystem"; color: "#E2F4FC"; font.pixelSize: 11; background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" } }
+                ComboBox {
+                    id: mcpTransport
+                    Layout.fillWidth: true
+                    model: ["stdio", "streamable_http"]
+                    background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" }
+                    contentItem: Text { leftPadding: 10; text: mcpTransport.displayText; color: "#D7EAF3"; font.pixelSize: 11; verticalAlignment: Text.AlignVCenter }
+                }
+                TextField { id: mcpCommandOrUrl; Layout.fillWidth: true; placeholderText: mcpTransport.currentIndex === 0 ? "Команда, например npx" : "https://server.example/mcp"; color: "#E2F4FC"; font.pixelSize: 11; selectByMouse: true; background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" } }
+                TextField { id: mcpArgs; Layout.fillWidth: true; visible: mcpTransport.currentIndex === 0; placeholderText: 'Аргументы JSON, например ["-y","@modelcontextprotocol/server-filesystem"]'; color: "#E2F4FC"; font.pixelSize: 10; selectByMouse: true; background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" } }
+                Button {
+                    Layout.fillWidth: true
+                    text: "СОХРАНИТЬ MCP-СЕРВЕР"
+                    onClicked: {
+                        if (jarvis.addMCPServer(mcpServerId.text, mcpTransport.currentText, mcpCommandOrUrl.text, mcpArgs.text)) {
+                            mcpServerId.text = ""; mcpCommandOrUrl.text = ""; mcpArgs.text = ""
+                        }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#263D4D"; Layout.topMargin: 3; Layout.bottomMargin: 3 }
 
                 Text { text: "МИКРОФОН"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.1 }
                 Text { text: "Выбери устройство захвата звука для голосового Jarvis."; color: "#8EAABB"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
