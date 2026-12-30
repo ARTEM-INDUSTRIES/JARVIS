@@ -458,7 +458,15 @@ class JarvisBackend(QObject):
                 return
             if self._mcp_manager is not None:
                 self._mcp_manager.disconnect_server(str(server_id))
-            servers.pop(str(server_id), None)
+            removed = servers.pop(str(server_id), None)
+            if isinstance(removed, dict):
+                secret_env = removed.get("secret_env")
+                if secret_env:
+                    os.environ.pop(str(secret_env), None)
+                    try:
+                        keyring.delete_password("Jarvis MCP", str(server_id))
+                    except Exception:
+                        log.info("No stored MCP credential to remove for %s", server_id)
             self._save_mcp_servers(servers)
             self.refreshMCPServers()
             self._set_message("MCP-сервер удалён из локального config.yaml.")
