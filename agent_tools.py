@@ -17,6 +17,7 @@ from urllib.parse import quote_plus, urljoin, urlparse
 import requests
 
 import integrations as integration_client
+from jarvis_mcp import get_mcp_manager
 from platform_adapter import PLATFORM, PlatformAdapter, UnsupportedPlatformError
 
 log = logging.getLogger("buddy.agent")
@@ -38,6 +39,11 @@ def project_root() -> Path:
     if not getattr(__import__("sys"), "frozen", False):
         return module_dir
     return WORKSPACE.resolve()
+
+
+def _mcp_manager():
+    config_path = os.environ.get("JARVIS_CONFIG") or (project_root() / "config.yaml")
+    return get_mcp_manager(config_path, allow_stdio=PLATFORM.system != "android")
 
 
 def roots():
@@ -515,6 +521,17 @@ def execute(name, args, workspace):
     key = str(workspace)
     args = args if isinstance(args, dict) else {}
     try:
+        if name.startswith("mcp__"):
+            manager = _mcp_manager()
+            metadata = manager.tool_metadata(name)
+            if metadata is None:
+                return "MCP-инструмент больше недоступен. Обнови список подключённых серверов."
+            description = f"MCP-инструмент {metadata['server']}.{metadata['tool']}"
+            return queue_approval(
+                key, "mcp_tool",
+                {"tool_name": name, "arguments": args},
+                f"вызвать {description}",
+            )
         if name == "integrations_status":
             return json.dumps(integration_client.status(), ensure_ascii=False, indent=2)
         if name == "github_repositories":
@@ -638,6 +655,9 @@ def agent_chat(messages, llm, workspace):
             result = service_action(args)
         elif kind == "package_manager":
             result = package_action(args)
+        elif kind == "mcp_tool":
+            manager = get_mcp_manager(allow_stdio=PLATFORM.system != "android")
+            result = manager.call_tool(args.get("tool_name", ""), args.get("arguments", {}))
         elif kind == "integration_action":
             action = args.pop("action", "")
             if action == "trello_create_card":
@@ -679,12 +699,17 @@ def agent_chat(messages, llm, workspace):
     file_tool_called = False
     write_verified = False
     retries = 0
+    available_tools = list(TOOLS)
+    try:
+        available_tools.extend(get_mcp_manager(allow_stdio=PLATFORM.system != "android").tool_schemas())
+    except Exception as exc:
+        log.warning("MCP tools are unavailable for this turn: %s", exc)
 
     for turn in range(12):
         payload = {
             "model": llm["model"],
             "messages": history,
-            "tools": TOOLS,
+            "tools": available_tools,
             "stream": False,
             "keep_alive": llm.get("keep_alive", "30m"),
             "options": {"temperature": 0.2 if needs_file_tool else float(llm.get("temperature", 0.3))},

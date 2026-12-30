@@ -1,5 +1,6 @@
 """QML-based Jarvis desktop UI, keeping the existing local Python Brain."""
 from pathlib import Path
+import os
 import hashlib
 import json
 import logging
@@ -614,6 +615,7 @@ class JarvisBackend(QObject):
 
 def launch_qml(app, cfg, args):
     """Create the QML window and the existing Python Brain."""
+    os.environ.setdefault("JARVIS_CONFIG", str(Path(args.config).expanduser().resolve()))
     app.setApplicationName("Jarvis")
     app.setOrganizationName("Jarvis")
     app.setQuitOnLastWindowClosed(True)
