@@ -349,12 +349,12 @@ class JarvisBackend(QObject):
         original = path.read_text(encoding="utf-8")
         rendered = yaml.safe_dump({"mcp": {"servers": servers}}, allow_unicode=True, sort_keys=False)
         lines = original.splitlines(keepends=True)
-        top_re = re.compile(r"^[^\\s#][^:]*\\s*:")
-        start = next((i for i, line in enumerate(lines) if re.match(r"^mcp\\s*:", line.rstrip("\\r\\n"))), None)
+        top_re = re.compile(r"^[^\s#][^:]*\s*:")
+        start = next((i for i, line in enumerate(lines) if re.match(r"^mcp\s*:", line.rstrip("\r\n"))), None)
         if start is None:
-            if original and not original.endswith("\\n"):
-                original += "\\n"
-            updated = original + ("\\n" if original and not original.endswith("\\n\\n") else "") + rendered
+            if original and not original.endswith("\n"):
+                original += "\n"
+            updated = original + ("\n" if original and not original.endswith("\n\n") else "") + rendered
         else:
             end = next((i for i in range(start + 1, len(lines)) if top_re.match(lines[i])), len(lines))
             updated = "".join(lines[:start]) + rendered + "".join(lines[end:])
