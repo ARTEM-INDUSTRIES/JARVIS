@@ -12,37 +12,37 @@ import yaml
 
 from .client import MCPManager
 
-__all__ = ["MCPManager", "get_mcp_manager", "user_mcp_config_path", "ensure_user_mcp_config"]
+__all__ = ["MCPManager", "get_mcp_manager", "user_config_path", "ensure_user_config"]
 
 _lock = threading.Lock()
 _manager: MCPManager | None = None
 
 _DEFAULT_TEMPLATE_URL = (
     "https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/"
-    "main/config/mcp.example.yaml"
+    "main/config.yaml"
 )
 _MAX_TEMPLATE_BYTES = 1024 * 1024
 
 
-def user_mcp_config_path() -> Path:
-    """Return the per-user MCP YAML path, honoring an explicit override."""
-    override = os.environ.get("JARVIS_MCP_CONFIG")
+def user_config_path() -> Path:
+    """Return the per-user application YAML path, honoring an explicit override."""
+    override = os.environ.get("JARVIS_CONFIG")
     if override:
         return Path(override).expanduser().resolve()
     if sys.platform == "win32":
         root = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-        return root / "Jarvis" / "mcp.yaml"
+        return root / "Jarvis" / "config.yaml"
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Jarvis" / "mcp.yaml"
+        return Path.home() / "Library" / "Application Support" / "Jarvis" / "config.yaml"
     root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return root / "jarvis" / "mcp.yaml"
+    return root / "jarvis" / "config.yaml"
 
 
 def _download_template() -> bytes:
-    """Download the canonical starter YAML from this project's GitHub repository."""
-    url = os.environ.get("JARVIS_MCP_TEMPLATE_URL", _DEFAULT_TEMPLATE_URL).strip()
+    """Download the canonical application YAML from this project's GitHub repository."""
+    url = os.environ.get("JARVIS_CONFIG_TEMPLATE_URL", _DEFAULT_TEMPLATE_URL).strip()
     if not url.startswith("https://"):
-        raise ValueError("JARVIS_MCP_TEMPLATE_URL must use HTTPS")
+        raise ValueError("JARVIS_CONFIG_TEMPLATE_URL must use HTTPS")
     headers = {"User-Agent": "JARVIS-MCP-config-bootstrap"}
     token = os.environ.get("JARVIS_GITHUB_TOKEN")
     if token:
@@ -61,9 +61,9 @@ def _download_template() -> bytes:
     return content
 
 
-def ensure_user_mcp_config() -> Path:
-    """Download the GitHub starter on first use; never overwrite a user's local YAML."""
-    target = user_mcp_config_path()
+def ensure_user_config() -> Path:
+    """Download the GitHub config.yaml on first use; never overwrite a user's local YAML."""
+    target = user_config_path()
     if target.is_file():
         return target
 
@@ -91,7 +91,7 @@ def get_mcp_manager(config_path: str | Path | None = None, *, allow_stdio: bool 
     global _manager
     with _lock:
         if _manager is None:
-            path = Path(config_path).expanduser() if config_path else ensure_user_mcp_config()
+            path = Path(config_path).expanduser() if config_path else ensure_user_config()
             _manager = MCPManager(path, allow_stdio=allow_stdio)
             atexit.register(_manager.close)
         return _manager
