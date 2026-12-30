@@ -48,7 +48,7 @@ class PluginTestBase(unittest.TestCase):
         ):
             # Most legacy runtime tests focus on event handlers; give them the new
             # lifecycle contract without changing the behavior under test.
-            code = "function preload() end\nfunction onLoad() end\n" + code
+            code = "function preload() end\\nfunction onLoad() end\\n" + code
         proj = self.tmp / dirname
         proj.mkdir(parents=True, exist_ok=True)
         entry = "entry.py" if runtime == "python" else "entry.lua"
@@ -267,14 +267,14 @@ end
         self.assertEqual(command.data["value"], "preload,onLoad,onCommand")
 
         self.assertTrue(self.mgr.stop("test.sdk").ok)
-        logs = "\n".join(self.mgr.get_logs("test.sdk", limit=200))
+        logs = "\\n".join(self.mgr.get_logs("test.sdk", limit=200))
         for marker in ("SDK_PRELOAD", "SDK_ONLOAD", "SDK_ONUNLOAD"):
             self.assertIn(marker, logs)
 
     def test_lua_package_validation_requires_sdk_lifecycle_or_legacy_hook(self):
         from jarvis_plugins.package import build_package, validate_lua_entry_source
 
-        validate_lua_entry_source("function preload() end\nfunction onLoad() end")
+        validate_lua_entry_source("function preload() end\\nfunction onLoad() end")
         validate_lua_entry_source("function on_load(ctx) end")  # legacy compatibility
         with self.assertRaises(ManifestError):
             validate_lua_entry_source("function onCommand() end")
