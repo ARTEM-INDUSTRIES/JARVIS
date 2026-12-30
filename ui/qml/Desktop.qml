@@ -766,12 +766,35 @@ ApplicationWindow {
                 }
                 TextField { id: mcpCommandOrUrl; Layout.fillWidth: true; placeholderText: mcpTransport.currentIndex === 0 ? "Команда, например npx" : "https://server.example/mcp"; color: "#E2F4FC"; font.pixelSize: 11; selectByMouse: true; background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" } }
                 TextField { id: mcpArgs; Layout.fillWidth: true; visible: mcpTransport.currentIndex === 0; placeholderText: 'Аргументы JSON, например ["-y","@modelcontextprotocol/server-filesystem"]'; color: "#E2F4FC"; font.pixelSize: 10; selectByMouse: true; background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" } }
+                Text { text: "ТОКЕН / СЕКРЕТ (НЕОБЯЗАТЕЛЬНО)"; visible: mcpTransport.currentIndex === 1; color: "#7698AA"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8 }
+                TextField {
+                    id: mcpSecret
+                    Layout.fillWidth: true
+                    visible: mcpTransport.currentIndex === 1
+                    placeholderText: "Например, GitHub Personal Access Token"
+                    echoMode: mcpSecretVisible.checked ? TextInput.Normal : TextInput.Password
+                    color: "#E2F4FC"
+                    font.pixelSize: 11
+                    selectByMouse: true
+                    background: Rectangle { radius: 9; color: "#0B1722"; border.color: "#285168" }
+                }
+                CheckBox {
+                    id: mcpSecretVisible
+                    visible: mcpTransport.currentIndex === 1
+                    text: "Показать токен"
+                    contentItem: Text { text: mcpSecretVisible.text; color: "#8EAABB"; font.pixelSize: 10; leftPadding: 24; verticalAlignment: Text.AlignVCenter }
+                }
+                Text {
+                    visible: mcpTransport.currentIndex === 1
+                    text: "Токен необязателен. Если указан, он сохраняется в системном хранилище, а не в config.yaml. Для HTTP применяется заголовок Authorization: Bearer."
+                    color: "#7896A8"; font.pixelSize: 9; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                }
                 Button {
                     Layout.fillWidth: true
                     text: "СОХРАНИТЬ MCP-СЕРВЕР"
                     onClicked: {
-                        if (jarvis.addMCPServer(mcpServerId.text, mcpTransport.currentText, mcpCommandOrUrl.text, mcpArgs.text)) {
-                            mcpServerId.text = ""; mcpCommandOrUrl.text = ""; mcpArgs.text = ""
+                        if (jarvis.addMCPServer(mcpServerId.text, mcpTransport.currentText, mcpCommandOrUrl.text, mcpArgs.text, mcpSecret.text)) {
+                            mcpServerId.text = ""; mcpCommandOrUrl.text = ""; mcpArgs.text = ""; mcpSecret.text = ""; mcpSecretVisible.checked = false
                         }
                     }
                 }
