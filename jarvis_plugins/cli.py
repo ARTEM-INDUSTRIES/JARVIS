@@ -10,6 +10,7 @@ from subprocess import TimeoutExpired
 
 from platform_adapter import UnsupportedPlatformError, ensure_plugin_subprocess_allowed, find_executable, run_plugin_command
 
+from . import __version__
 from .manifest import ManifestError, dump_manifest, load_manifest
 from .manager import PluginManager
 from .package import build_package, init_plugin_project, validate_package
@@ -530,6 +531,7 @@ def cmd_runtime_select(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="jarvis", description="Jarvis CLI / Plugin SDK")
+    parser.add_argument("--version", action="version", version=f"JARVIS Plugin CLI {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     plugin = sub.add_parser("plugin", help="Управление плагинами")
