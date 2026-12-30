@@ -84,19 +84,10 @@ Stable (direct execution from the pipeline):
 irm https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1 | iex
 ```
 
-Latest pre-release (download the script to a temporary file so PowerShell can pass it arguments):
+Latest pre-release:
 ```powershell
-$Installer = Join-Path $env:TEMP 'jarvis-install.ps1'
-try {
-    Invoke-WebRequest 'https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1' -OutFile $Installer
-    & $Installer --pre-release
-}
-finally {
-    Remove-Item $Installer -Force -ErrorAction SilentlyContinue
-}
+& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/install.ps1'))) --pre-release
 ```
-
-PowerShell's `iex` pipeline form does not provide a straightforward way to pass arguments to the script being evaluated. Invoking the downloaded `.ps1` file directly is the reliable equivalent of Bash's `bash -s -- --pre-release`.
 
 The Windows installer requires **64-bit Python 3.11**. It first looks for an existing Python installation and can attempt a per-user installation through `winget`; otherwise, install Python 3.11 (64-bit) from [python.org](https://www.python.org/downloads/) and rerun the command. It creates a fresh virtual environment, installs dependencies, and downloads the voice and wake-word models. The Windows source installer is still being validated on different Windows configurations; if it fails, open an issue and include the full PowerShell error output.
 
