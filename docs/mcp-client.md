@@ -9,47 +9,44 @@ JARVIS acts only as an MCP client. It connects to third-party MCP servers; it do
 
 The implementation uses the official MCP Python SDK (package mcp). It does not implement JSON-RPC or MCP transports itself.
 
-## Per-user configuration
+## Dedicated per-user MCP configuration
 
-On first MCP use, JARVIS downloads the full application YAML configuration directly from the repository's main branch:
+MCP connections are stored separately from the application's shared \`config.yaml\`. JARVIS never writes MCP server entries to the repository's \`config.yaml\`, and the MCP manager does not download or modify that file.
 
-https://raw.githubusercontent.com/ARTEM-INDUSTRIES/JARVIS/main/config.yaml
+On first MCP use, JARVIS creates a private, MCP-only \`mcp.yaml\` file:
 
-It saves a separate file for the current OS user:
+- Linux: \`~/.config/jarvis/mcp.yaml\` (or \`$XDG_CONFIG_HOME/jarvis/mcp.yaml\`)
+- Windows: \`%APPDATA%/Jarvis/mcp.yaml\`
+- macOS: \`~/Library/Application Support/Jarvis/mcp.yaml\`
 
-- Linux: ~/.config/jarvis/config.yaml (or $XDG_CONFIG_HOME/jarvis/config.yaml)
-- Windows: %APPDATA%/Jarvis/config.yaml
-- macOS: ~/Library/Application Support/Jarvis/config.yaml
-
-The download happens only when the local file does not exist. JARVIS never replaces personal edits on startup or update. If GitHub is unavailable on first run, MCP initialization reports an error and retries on a later launch; an existing local file continues to work offline. The file is created with owner-only permissions on POSIX systems.
-
-For a fork or another template source, set JARVIS_CONFIG_TEMPLATE_URL to an HTTPS raw-file URL. For a private repository, set JARVIS_GITHUB_TOKEN to a token with read-only Contents access; do not put the token in YAML. To store the personal file elsewhere, set JARVIS_CONFIG to the desired path.
+The file is created locally with owner-only permissions on POSIX systems. It is not downloaded from GitHub and is not overwritten if it already exists. To use a different path, set \`JARVIS_MCP_CONFIG\`. The legacy \`JARVIS_CONFIG\` variable is intentionally not used for MCP, so the application's \`--config\` path cannot redirect MCP writes into the repository.
 
 Example:
 
-    mcp:
-      servers:
-        filesystem:
-          enabled: false
-          transport: stdio
-          command: npx
-          args:
-            - -y
-            - "@modelcontextprotocol/server-filesystem"
-            - "/home/user/JarvisWorkspace"
-          env: {}
-        remote_docs:
-          enabled: false
-          transport: streamable_http
-          url: "https://example.com/mcp"
-          headers:
-            Authorization: "Bearer ${MCP_REMOTE_TOKEN}"
+    servers:
+      filesystem:
+        enabled: false
+        transport: stdio
+        command: npx
+        args:
+          - -y
+          - "@modelcontextprotocol/server-filesystem"
+          - "/home/user/JarvisWorkspace"
+        env: {}
+      remote_docs:
+        enabled: false
+        transport: streamable_http
+        url: "https://example.com/mcp"
+        headers:
+          Authorization: "Bearer \${MCP_REMOTE_TOKEN}"
 
-Set enabled: true only for servers you trust and want JARVIS to connect to automatically. STDIO launches the configured executable as a subprocess without invoking a shell. On Android, STDIO is disabled; remote Streamable HTTP remains available.
+Set \`enabled: true\` only for servers you trust and want JARVIS to connect to automatically. STDIO launches the configured executable as a subprocess without invoking a shell. On Android, STDIO is disabled; remote Streamable HTTP remains available.
 
-Use environment variables for secrets. For example, set MCP_REMOTE_TOKEN in the environment before launching JARVIS. Do not commit credentials to YAML files.
+Use environment variables for secrets. For example, set \`MCP_REMOTE_TOKEN\` in the environment before launching JARVIS. The desktop UI can also store an HTTP token in the operating system keyring; the token itself is not written to \`mcp.yaml\`. Do not commit credentials to YAML files.
 
-Remote plain HTTP endpoints are rejected by default. Use HTTPS, or explicitly set allow_insecure_http: true for a trusted development endpoint. Localhost HTTP is allowed.
+Remote plain HTTP endpoints are rejected by default. Use HTTPS, or explicitly set \`allow_insecure_http: true\` for a trusted development endpoint. Localhost HTTP is allowed.
+
+Legacy files using an \`mcp:\` / \`servers:\` section remain readable if explicitly passed to the MCP manager, but new UI changes are written only to the dedicated \`mcp.yaml\`.
 
 ## Agent integration and approvals
 
@@ -75,7 +72,7 @@ The manager keeps sessions alive on its own asyncio thread and closes them durin
 ## Limitations
 
 - OAuth authorization flows and interactive elicitation are not exposed in the JARVIS UI yet.
-- MCP server configuration is edited in the per-user config.yaml; there is no GUI editor yet.
+- MCP server definitions are managed in the desktop Settings → MCP Servers panel or in the user's private \`mcp.yaml\`.
 - A server must be enabled in the personal configuration before automatic connection.
 - Every tool call requires confirmation; per-tool trust policies are not configurable yet.
 - MCP Apps and sampling are not exposed to the agent.
