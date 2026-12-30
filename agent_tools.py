@@ -42,8 +42,8 @@ def project_root() -> Path:
 
 
 def _mcp_manager():
-    config_path = os.environ.get("JARVIS_CONFIG") or (project_root() / "config.yaml")
-    return get_mcp_manager(config_path, allow_stdio=PLATFORM.system != "android")
+    # MCP connections are configured per OS user, separately from shared app settings.
+    return get_mcp_manager(allow_stdio=PLATFORM.system != "android")
 
 
 def roots():
