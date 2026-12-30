@@ -15,6 +15,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "plugin" {
+		runPlugin(os.Args[2:])
+		return
+	}
 	configPath := flag.String("config", "config.yaml", "path to the existing Jarvis YAML configuration")
 	check := flag.Bool("check", false, "validate configuration and exit")
 	flag.Parse()
