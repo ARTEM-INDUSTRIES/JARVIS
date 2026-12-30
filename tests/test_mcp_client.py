@@ -21,8 +21,12 @@ class MCPConfigTests(unittest.TestCase):
 
     def test_standalone_mcp_yaml_is_supported(self):
         configs = self._load(
-            "servers:\\n  github:\\n    transport: streamable_http\\n"
-            "    enabled: false\\n    url: https://example.com/mcp\\n"
+            """servers:
+  github:
+    transport: streamable_http
+    enabled: false
+    url: https://example.com/mcp
+"""
         )
         self.assertIn("github", configs)
         self.assertFalse(configs["github"].enabled)
