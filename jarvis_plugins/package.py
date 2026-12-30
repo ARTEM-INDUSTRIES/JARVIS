@@ -48,8 +48,8 @@ def validate_lua_entry_source(source: str, *, entry_name: str = "entry.lua") -> 
     """
     def declared(name: str) -> bool:
         patterns = (
-            rf"(?m)^\\s*function\\s+{re.escape(name)}\\s*\\(",
-            rf"(?m)^\\s*{re.escape(name)}\\s*=\\s*function\\s*\\(",
+            rf"(?m)^\s*function\s+{re.escape(name)}\s*\(",
+            rf"(?m)^\s*{re.escape(name)}\s*=\s*function\s*\(",
         )
         return any(re.search(pattern, source) for pattern in patterns)
 
