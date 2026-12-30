@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-plugin-sdk"
+version = "0.1.0"
+description = "JARVIS plugin SDK and command-line interface"
+readme = "docs/plugins/CLI.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = ["PyYAML>=6.0,<7"]
+
+[project.optional-dependencies]
+github = ["requests>=2.31,<3"]
+dev = ["build>=1.2,<2", "pytest>=8,<9"]
+
+[project.scripts]
+jarvis = "jarvis_plugins.cli:main"
+
+[tool.setuptools]
+packages = ["jarvis_plugins"]
+py-modules = ["platform_adapter"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
