@@ -383,3 +383,8 @@ Contributions, bug reports, and suggestions are welcome. Before opening a pull r
 ## License
 
 This project is distributed under the license in [`LICENSE`](LICENSE).
+
+
+## Plugin SDK CLI
+
+JARVIS includes a command-line interface for creating, validating, building, installing, and running plugins, as well as managing plugin runtimes. See [Plugin CLI documentation](docs/plugins/CLI.md) for installation instructions and the complete command reference. From a repository checkout, install it with `python -m pip install -e .`, then run `jarvis --help`.
