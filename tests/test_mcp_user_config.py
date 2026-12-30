@@ -26,6 +26,14 @@ class PerUserMCPConfigTests(unittest.TestCase):
                     Path.home() / "Library" / "Application Support" / "Jarvis" / "mcp.yaml",
                 )
 
+    def test_legacy_app_config_variable_cannot_redirect_mcp_storage(self):
+        with patch.dict(os.environ, {"JARVIS_CONFIG": "/repo/config.yaml"}, clear=True):
+            with patch("jarvis_mcp.sys.platform", "linux"):
+                self.assertEqual(
+                    mcp_config_path(),
+                    Path.home() / ".config" / "jarvis" / "mcp.yaml",
+                )
+
     def test_only_mcp_specific_environment_variable_overrides_path(self):
         with patch.dict(os.environ, {
             "JARVIS_CONFIG": "/repo/config.yaml",
