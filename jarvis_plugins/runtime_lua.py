@@ -983,7 +983,7 @@ class _LuaSession:
                 res.data["terminated"] = True
                 res.message = "Плагин завершился при инициализации (terminate)"
                 return res
-            reason = res.error or "Ошибка инициализации плагина в on_load"
+            reason = res.error or "Ошибка инициализации Lua SDK lifecycle"
             self.kill(reason, intentional=False)
             return res
         finally:
@@ -1015,10 +1015,10 @@ class _LuaSession:
                     self._cleanup_resources()
                     self._notify_exit("", True)
                     lres.data["terminated"] = True
-                    lres.message = "Плагин завершился в on_load (terminate)"
+                    lres.message = "Плагин завершился при инициализации lifecycle (terminate)"
                     return lres
                 if not lres.ok:
-                    self.kill(lres.error or "Ошибка on_load", intentional=False)
+                    self.kill(lres.error or "Ошибка Lua SDK lifecycle", intentional=False)
                     return lres
                 self.load_sent = True
                 self.load_value = lres.data.get("value")
@@ -1077,7 +1077,7 @@ class _LuaSession:
                 self.event_lock.release()
 
         unload_ok = unload_res.ok if unload_res is not None else True
-        msg = "Плагин остановлен" if unload_ok else "Плагин остановлен принудительно (on_unload не завершился штатно)"
+        msg = "Плагин остановлен" if unload_ok else "Плагин остановлен принудительно (onUnload/on_unload не завершился штатно)"
         return RuntimeResult(
             True,
             message=msg,
@@ -1108,7 +1108,7 @@ atexit.register(_atexit_cleanup)
 class LuaRuntime(PluginRuntime):
     """Persistent Lua 5.4+ runtime: one child process per running module instance.
 
-    Lifecycle: process spawn -> entry chunk -> on_load (once per process) -> many events -> on_unload (on stop).
+    Lifecycle: process spawn -> entry chunk -> preload() -> onLoad() -> many events -> onUnload()/on_unload() (on stop); legacy on_load(payload) is supported.
     This is process isolation with a reduced Lua API surface, NOT a full security sandbox.
     """
 
