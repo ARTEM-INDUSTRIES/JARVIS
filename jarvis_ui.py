@@ -794,7 +794,7 @@ class JarvisBackend(QObject):
 
 def launch_qml(app, cfg, args):
     """Create the QML window and the existing Python Brain."""
-        app.setApplicationName("Jarvis")
+    app.setApplicationName("Jarvis")
     app.setOrganizationName("Jarvis")
     app.setQuitOnLastWindowClosed(True)
 
