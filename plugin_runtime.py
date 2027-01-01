@@ -93,13 +93,19 @@ class PluginRuntimeManager:
             raise ValueError("plugin entry file is missing or outside its package")
         if entry_path.stat().st_size > _MAX_SCRIPT_BYTES:
             raise ValueError("plugin entry script exceeds 1 MiB")
-        permissions = manifest.get("permissions") or []
-        if not isinstance(permissions, list) or any(not isinstance(p, str) for p in permissions):
-            raise ValueError("permissions must be a list of strings")
-        unknown = set(permissions) - _ALLOWED_PERMISSIONS
-        if unknown:
-            raise ValueError("unsupported permissions: " + ", ".join(sorted(unknown)))
-        permissions = set(permissions)
+        if "permissions" not in manifest:
+            # Early versions of the Go SDK omitted this field from generated
+            # manifests. Preserve those packages with an explicit migration warning.
+            permissions = set(_ALLOWED_PERMISSIONS)
+            log.warning("Plugin %s has no permissions field; granting legacy API v1 capabilities", plugin_id)
+        else:
+            declared = manifest["permissions"]
+            if not isinstance(declared, list) or any(not isinstance(p, str) for p in declared):
+                raise ValueError("permissions must be a list of strings")
+            unknown = set(declared) - _ALLOWED_PERMISSIONS
+            if unknown:
+                raise ValueError("unsupported permissions: " + ", ".join(sorted(unknown)))
+            permissions = set(declared)
 
         lua = LuaRuntime(unpack_returned_tuples=True, register_eval=False,
                          register_builtins=False,
