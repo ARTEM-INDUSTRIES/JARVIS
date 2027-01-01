@@ -47,11 +47,11 @@ func main() {
 	case "init":
 		err = initPlugin(args[1:])
 	case "validate":
-		err = validateCommand(os.Args[2:])
+		err = validateCommand(args[1:])
 	case "build":
-		err = buildCommand(os.Args[2:])
+		err = buildCommand(args[1:])
 	case "run":
-		err = runCommand(os.Args[2:])
+		err = runCommand(args[1:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -68,9 +68,9 @@ func usage() {
 	fmt.Print(`Jarvis Lua Plugin SDK
 
 Usage:
-  jarvis plugin init [directory] --name "My Plugin" --id "com.example.my-plugin"
+  jarvis plugin init --name "My Plugin" --id "com.example.my-plugin" [directory]
   jarvis plugin validate [directory-or-archive]
-  jarvis plugin build [directory] [-o dist/plugin.jarvis]
+  jarvis plugin build [-o dist/plugin.jarvis] [directory]
   jarvis plugin run [directory-or-archive] [--runner /path/to/jarvis-plugin-runner]
 
 Commands:
