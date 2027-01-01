@@ -91,7 +91,7 @@ The host API currently includes only the methods listed in the Host API v1 secti
 
 - `J.log.info(message)` and `J.log.error(message)` are always available.
 - `J.events.on("startup" | "shutdown", callback)` requires `events`.
-- `J.commands.register(name, callback)` requires `commands`; registered names are matched against recognized speech. The callback receives `{ text = original_utterance }`.
+- `J.commands.register(name, callback)` requires `commands`; registered names may contain Unicode letters/digits (including Russian), spaces, `.`, `_` or `-`, and are matched case-insensitively against recognized speech. The callback receives `{ text = original_utterance }`.
 - `J.voice.say(text)` requires `voice`.
 - `J.storage.get(key)` and `J.storage.set(key, scalar)` require `storage`; values are stored per plugin in the app data directory.
 
