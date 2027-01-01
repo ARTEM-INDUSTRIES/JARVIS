@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -31,16 +32,20 @@ type Manifest struct {
 }
 
 func main() {
-	if len(os.Args) < 2 {
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "plugin" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
 		usage()
 		os.Exit(2)
 	}
 	var err error
-	switch os.Args[1] {
+	switch args[0] {
 	case "version":
 		fmt.Printf("Jarvis Plugin SDK %s\n", sdkVersion)
 	case "init":
-		err = initPlugin(os.Args[2:])
+		err = initPlugin(args[1:])
 	case "validate":
 		err = validateCommand(os.Args[2:])
 	case "build":
@@ -51,7 +56,7 @@ func main() {
 		usage()
 	default:
 		usage()
-		err = fmt.Errorf("unknown command %q", os.Args[1])
+		err = fmt.Errorf("unknown command %q", args[0])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
@@ -132,7 +137,7 @@ func validateManifest(m Manifest, dir string) error {
 	if strings.TrimSpace(m.Name)=="" { problems=append(problems,"name is required") }
 	if !validVersion(m.Version) { problems=append(problems,"version must be semantic version (for example 1.2.3)") }
 	if m.API!="1" { problems=append(problems,"api_version must be \"1\" (supported SDK contract)") }
-	if m.Entry=="" || filepath.IsAbs(m.Entry) || filepath.Clean(m.Entry)!=m.Entry || strings.HasPrefix(m.Entry,"..") || strings.Contains(m.Entry,"\\") { problems=append(problems,"entry must be a safe relative path") }
+	if m.Entry=="" || filepath.IsAbs(m.Entry) || path.Clean(m.Entry)!=m.Entry || strings.HasPrefix(m.Entry,"..") || strings.Contains(m.Entry,"\\") { problems=append(problems,"entry must be a safe relative path") }
 	if len(problems)==0 {
 		info,err:=os.Stat(filepath.Join(dir,filepath.FromSlash(m.Entry)))
 		if err!=nil || info.IsDir() { problems=append(problems,"entry file does not exist: "+m.Entry) }
