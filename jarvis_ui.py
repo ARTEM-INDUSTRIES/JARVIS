@@ -811,8 +811,12 @@ def launch_qml(app, cfg, args):
         log.error("QML interface file does not exist: %s", qml_file)
         return 2
 
+    from plugin_importer import PluginImportManager
+
+    plugin_manager = PluginImportManager()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("jarvis", backend)
+    engine.rootContext().setContextProperty("pluginManager", plugin_manager)
     engine.load(QUrl.fromLocalFile(str(qml_file)))
 
     roots = engine.rootObjects()

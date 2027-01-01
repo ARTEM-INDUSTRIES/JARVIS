@@ -26,6 +26,15 @@ cd my-plugin
 ../jarvis plugin build
 ```
 
+## Import a built package in Jarvis
+
+After building a `.jarvis` package, open Jarvis Desktop → **Модули** and either
+drag the package onto the import area or choose it with **ВЫБРАТЬ ФАЙЛ .JARVIS**.
+Jarvis validates the manifest and archive paths, then stores the module under
+the application's user data directory. Importing makes the package available
+in the installed-modules list; it does **not** execute Lua code. Execution
+requires a compatible Lua host runtime in Jarvis Core.
+
 ## Commands
 
 - `init [directory] --name NAME --id REVERSE.DOMAIN.ID [--version 1.0.0] [--author NAME]` creates `manifest.yaml`, `script/entry.lua`, `assets/`, and `README.md`. It never overwrites existing files.
