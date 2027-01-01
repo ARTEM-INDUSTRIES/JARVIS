@@ -1,0 +1,12 @@
+id: com.example.weather
+name: Weather
+version: 1.0.0
+api_version: "1"
+description: Weather commands for Jarvis
+author: Example Author
+entry: script/entry.lua
+permissions:
+  - voice
+  - commands
+  - events
+  - storage
