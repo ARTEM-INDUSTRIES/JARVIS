@@ -14,7 +14,7 @@ def write_plugin(root: Path, permissions=None, entry=None):
         "version": "1.0.0",
         "api_version": "1",
         "entry": "script/entry.lua",
-        "permissions": permissions or ["commands", "events", "voice", "storage"],
+        "permissions": permissions if permissions is not None else ["commands", "events", "voice", "storage"],
     }
     (folder / "manifest.yaml").write_text(
         yaml.safe_dump(manifest), encoding="utf-8"
@@ -69,3 +69,18 @@ def test_manifest_permissions_are_enforced(tmp_path):
     assert manager.plugins == []
     assert not manager.dispatch("hello")
     assert spoken == []
+
+
+def test_legacy_sdk_manifest_without_permissions_remains_compatible(tmp_path):
+    spoken = []
+    manager = PluginRuntimeManager(tmp_path, spoken.append)
+    folder = write_plugin(tmp_path)
+    manifest_path = folder / "manifest.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("permissions")
+    manifest_path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+    manager.load_all(force=True)
+
+    assert manager.dispatch("hello")
+    assert spoken == ["Hello from plugin"]
