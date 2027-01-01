@@ -587,9 +587,9 @@ ApplicationWindow {
                 DropArea {
                     id: dropArea
                     anchors.fill: parent
-                    onEntered: function(drag) { drag.accepted = drag.hasUrls }
+                    onEntered: function(drag) { drag.accepted = drag.urls.length > 0 }
                     onDropped: function(drop) {
-                        if (!drop.hasUrls || drop.urls.length === 0)
+                        if (drop.urls.length === 0)
                             return
                         pluginManager.importPluginFile(drop.urls[0].toString())
                         drop.acceptProposedAction()
