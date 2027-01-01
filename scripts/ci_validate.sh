@@ -17,7 +17,7 @@ pass 'Desktop project source tree'
 bash -n install.sh setup.sh run.sh || fail 'Shell installer/launcher syntax'
 pass 'Shell installer and launcher syntax'
 
-python -m py_compile buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py || fail 'Python syntax'
+python -m py_compile buddy.py jarvis_ui.py brain.py plugin_runtime.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py || fail 'Python syntax'
 pass 'Python syntax'
 
 if [[ -d tests ]]; then
