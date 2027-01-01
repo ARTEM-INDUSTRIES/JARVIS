@@ -31,9 +31,8 @@ cd my-plugin
 After building a `.jarvis` package, open Jarvis Desktop → **Модули** and either
 drag the package onto the import area or choose it with **ВЫБРАТЬ ФАЙЛ .JARVIS**.
 Jarvis validates the manifest and archive paths, then stores the module under
-the application's user data directory. Importing makes the package available
-in the installed-modules list; it does **not** execute Lua code. Execution
-requires a compatible Lua host runtime in Jarvis Core.
+the application's user data directory. The desktop voice host loads API v1 Lua
+plugins on startup and discovers newly imported packages before the next voice command.
 
 ## Commands
 
