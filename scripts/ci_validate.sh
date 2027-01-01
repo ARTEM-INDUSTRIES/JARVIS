@@ -8,7 +8,7 @@ REPORT="$ROOT/ci-report.txt"
 pass() { printf '[PASS] %s\n' "$1" | tee -a "$REPORT"; }
 fail() { printf '[FAIL] %s\n' "$1" | tee -a "$REPORT" >&2; exit 1; }
 
-required=(install.sh install.ps1 run.sh run.ps1 setup.sh buddy.py jarvis_ui.py brain.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml)
+required=(install.sh install.ps1 run.sh run.ps1 setup.sh buddy.py jarvis_ui.py brain.py plugin_runtime.py weather.py eyes.py agent_tools.py platform_adapter.py todo_manager.py desktop/jarvis_remote_api.py config.yaml ui/qml/Desktop.qml ui/qml/Mobile.qml)
 for file in "${required[@]}"; do
   [[ -f "$file" ]] || fail "Missing project file: $file"
 done
