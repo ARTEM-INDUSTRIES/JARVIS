@@ -168,6 +168,9 @@ class Brain(threading.Thread):
                     mic.close()
                 except Exception:
                     log.debug("Microphone stream was already closed", exc_info=True)
+            plugin_runtime = getattr(self, "plugin_runtime", None)
+            if plugin_runtime is not None:
+                plugin_runtime.shutdown()
             log.info("Voice pipeline stopped")
 
     def setup(self):
@@ -221,11 +224,21 @@ class Brain(threading.Thread):
         self.warm_up_ollama()
         self.open_audio()
 
+        try:
+            from PySide6.QtCore import QStandardPaths
+            from plugin_runtime import PluginRuntimeManager
+            plugin_root = Path(QStandardPaths.writableLocation(
+                QStandardPaths.AppDataLocation
+            )) / "plugins"
+            self.plugin_runtime = PluginRuntimeManager(plugin_root, self.speak_text)
+            self.plugin_runtime.load_all(force=True)
+        except Exception:
+            log.exception("Plugin runtime could not be initialized")
+
         name = Path(str(c["wake"]["words"][0])).stem.split("_v0")[0].replace("_", " ")
-        # Keep the wake-word instruction visual only: startup speech is intrusive
-        # and competes with the first user command.
         greeting = f"Привет! Я Джарвис. Скажи «{name}» или дважды щёлкни по мне."
         self.show("happy", greeting, 6)
+        self.speak_text(greeting)
         time.sleep(1)
         self.show("neutral")
 
@@ -618,6 +631,10 @@ class Brain(threading.Thread):
                 speaker.join()
                 log.info("To-Do command result: %s", todo_response)
                 return
+
+        plugin_runtime = getattr(self, "plugin_runtime", None)
+        if plugin_runtime is not None and plugin_runtime.dispatch(user_text):
+            return
 
         command = self.commands.dispatch(user_text)
         if command is not None:
