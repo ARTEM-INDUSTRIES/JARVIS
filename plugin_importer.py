@@ -96,15 +96,21 @@ class PluginImportManager(QObject):
                     name = item.filename
                     posix = PurePosixPath(name)
                     mode = item.external_attr >> 16
+                    raw_parts = name.split("/")
+                    if item.is_dir() and raw_parts[-1] == "":
+                        raw_parts = raw_parts[:-1]
                     if (not name or posix.is_absolute() or "\\" in name
-                            or any(part in ("", ".", "..") for part in posix.parts)
-                            or (len(posix.parts) > 0 and ":" in posix.parts[0])):
+                            or any(part in ("", ".", "..") for part in raw_parts)
+                            or (raw_parts and ":" in raw_parts[0])):
                         raise ValueError(f"Небезопасный путь в архиве: {name}")
                     if name in names:
                         raise ValueError(f"Повторяющийся путь в архиве: {name}")
                     names.add(name)
+                    file_type = stat.S_IFMT(mode)
                     if stat.S_ISLNK(mode):
                         raise ValueError(f"Символические ссылки запрещены: {name}")
+                    if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+                        raise ValueError(f"Специальные файлы запрещены: {name}")
                     if item.flag_bits & 0x1:
                         raise ValueError("Зашифрованные ZIP-пакеты не поддерживаются.")
                     if item.file_size > MAX_FILE_BYTES:
@@ -118,6 +124,8 @@ class PluginImportManager(QObject):
                 if "manifest.yaml" not in names:
                     raise ValueError("В пакете отсутствует manifest.yaml.")
                 manifest_info = package.getinfo("manifest.yaml")
+                if manifest_info.is_dir():
+                    raise ValueError("manifest.yaml должен быть обычным файлом.")
                 if manifest_info.file_size > 64 * 1024:
                     raise ValueError("manifest.yaml слишком большой.")
                 manifest = yaml.safe_load(package.read(manifest_info)) or {}
@@ -139,10 +147,10 @@ class PluginImportManager(QObject):
                     raise ValueError("Поддерживается только api_version: \"1\".")
                 entry_path = PurePosixPath(entry)
                 if (not entry or entry_path.is_absolute() or "\\" in entry
-                        or any(part in ("", ".", "..") for part in entry_path.parts)
+                        or any(part in ("", ".", "..") for part in entry.split("/"))
                         or entry not in names):
                     raise ValueError("Точка входа модуля отсутствует или содержит небезопасный путь.")
-                if entry.endswith("/"):
+                if entry.endswith("/") or package.getinfo(entry).is_dir():
                     raise ValueError("Точка входа должна указывать на файл.")
 
                 destination = self._plugin_root / plugin_id
