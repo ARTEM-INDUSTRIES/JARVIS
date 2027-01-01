@@ -18,7 +18,15 @@ from lupa import LuaRuntime
 log = logging.getLogger("buddy.plugins")
 _ALLOWED_PERMISSIONS = {"commands", "events", "voice", "storage"}
 _MAX_SCRIPT_BYTES = 1024 * 1024
-_COMMAND_NAME = re.compile(r"^[a-zA-Z0-9 _.-]{1,64}$")
+
+
+def _normalize_command_name(value):
+    """Normalize a short command name while allowing Unicode letters/digits."""
+    name = str(value).strip().casefold()
+    if (not name or len(name) > 64
+            or any(not (char.isalnum() or char in " _.-") for char in name)):
+        raise ValueError("commands.register requires a short command name (letters, digits, spaces, '.', '_' or '-')")
+    return name
 
 
 class _LoadedPlugin:
@@ -94,8 +102,6 @@ class PluginRuntimeManager:
         if entry_path.stat().st_size > _MAX_SCRIPT_BYTES:
             raise ValueError("plugin entry script exceeds 1 MiB")
         if "permissions" not in manifest:
-            # Early versions of the Go SDK omitted this field from generated
-            # manifests. Preserve those packages with an explicit migration warning.
             permissions = set(_ALLOWED_PERMISSIONS)
             log.warning("Plugin %s has no permissions field; granting legacy API v1 capabilities", plugin_id)
         else:
@@ -130,9 +136,9 @@ class PluginRuntimeManager:
             api["events"] = events_api
         if "commands" in permissions:
             def register_command(name, callback):
-                command_name = str(name).strip().lower()
-                if not _COMMAND_NAME.fullmatch(command_name) or not callable(callback):
-                    raise ValueError("commands.register requires a short command name and callback")
+                command_name = _normalize_command_name(name)
+                if not callable(callback):
+                    raise ValueError("commands.register requires a callback")
                 if command_name in commands:
                     raise ValueError("duplicate plugin command: " + command_name)
                 commands[command_name] = callback
