@@ -85,7 +85,7 @@ J.commands.register("hello", function(ctx)
 end)
 ```
 
-Other documented host APIs may include `J.system.info()`, `J.web.open()`, `J.file.open()`, `J.commands.logout()`, and `J.storage.get/set()`. Their availability and exact signatures are determined by the Python host, not by this packaging SDK.
+The host API currently includes only the methods listed in the Host API v1 section below. Additional capabilities will be introduced through versioned API extensions.
 
 ## Host API v1
 
