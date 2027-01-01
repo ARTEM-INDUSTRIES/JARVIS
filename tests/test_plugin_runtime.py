@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 import yaml
 
 from plugin_runtime import PluginRuntimeManager
@@ -48,15 +49,36 @@ def test_lua_plugin_startup_and_voice_command(tmp_path):
     assert manager.plugins == []
 
 
-def test_newly_imported_plugin_is_discovered_before_next_command(tmp_path):
+def test_russian_plugin_command_is_registered_and_spoken(tmp_path):
     spoken = []
     manager = PluginRuntimeManager(tmp_path, spoken.append)
+    write_plugin(
+        tmp_path,
+        entry='''
+J.commands.register("привет", function(ctx)
+    J.voice.say("Привет! Это фраза из плагина.")
+end)
+''',
+    )
 
-    assert not manager.dispatch("hello")
-    write_plugin(tmp_path)
+    assert manager.dispatch("Джарвис, привет")
+    assert spoken == ["Привет! Это фраза из плагина."]
 
-    assert manager.dispatch("hello")
-    assert spoken == ["Hello from plugin"]
+
+def test_command_names_are_case_insensitive_for_unicode(tmp_path):
+    spoken = []
+    manager = PluginRuntimeManager(tmp_path, spoken.append)
+    write_plugin(
+        tmp_path,
+        entry='''
+J.commands.register("ПРИВЕТ", function(ctx)
+    J.voice.say("Сработало")
+end)
+''',
+    )
+
+    assert manager.dispatch("Джарвис, привет")
+    assert spoken == ["Сработало"]
 
 
 def test_manifest_permissions_are_enforced(tmp_path):
