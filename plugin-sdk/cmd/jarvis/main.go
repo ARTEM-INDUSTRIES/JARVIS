@@ -96,7 +96,7 @@ func initPlugin(args []string) error {
 	if fs.NArg() > 0 { dir = fs.Arg(0) }
 	if err := os.MkdirAll(filepath.Join(dir, "script"), 0755); err != nil { return err }
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0755); err != nil { return err }
-	m := Manifest{ID:*id, Name:*name, Version:*version, API:"1", Entry:"script/entry.lua", Author:*author}
+	m := Manifest{ID:*id, Name:*name, Version:*version, API:"1", Entry:"script/entry.lua", Author:*author, Permissions:[]string{"commands", "events", "voice", "storage"}}
 	data, err := yaml.Marshal(m); if err != nil { return err }
 	if err = writeNew(filepath.Join(dir,"manifest.yaml"), data); err != nil { return err }
 	entry := `-- Jarvis Lua plugin entry point.

@@ -6,7 +6,7 @@ The SDK is a **developer toolchain**, not the Jarvis application and not a Lua r
 
 - Go 1.23+
 - Network access on first build to download `gopkg.in/yaml.v3`
-- A compatible Jarvis Python plugin host runner only for `run`
+- Python 3.11+ with the dependencies in `desktop-build-requirements.txt` for the desktop host
 
 ## Build the CLI
 
@@ -31,13 +31,12 @@ cd my-plugin
 After building a `.jarvis` package, open Jarvis Desktop → **Модули** and either
 drag the package onto the import area or choose it with **ВЫБРАТЬ ФАЙЛ .JARVIS**.
 Jarvis validates the manifest and archive paths, then stores the module under
-the application's user data directory. Importing makes the package available
-in the installed-modules list; it does **not** execute Lua code. Execution
-requires a compatible Lua host runtime in Jarvis Core.
+the application's user data directory. The desktop voice host loads API v1 Lua
+plugins on startup and discovers newly imported packages before the next voice command.
 
 ## Commands
 
-- `init [directory] --name NAME --id REVERSE.DOMAIN.ID [--version 1.0.0] [--author NAME]` creates `manifest.yaml`, `script/entry.lua`, `assets/`, and `README.md`. It never overwrites existing files.
+- `init [directory] --name NAME --id REVERSE.DOMAIN.ID [--version 1.0.0] [--author NAME]` creates `manifest.yaml`, `script/entry.lua`, `assets/`, and `README.md`. It declares the `commands`, `events`, `voice`, and `storage` capabilities used by the template. It never overwrites existing files.
 - `validate [directory-or-file.jarvis]` validates the manifest, entry file, regular-file-only tree and archive paths.
 - `build [directory] [-o output.jarvis]` creates a ZIP-compatible `.jarvis` archive and prints its SHA-256 digest. `.git` and `dist` are excluded.
 - `run [directory-or-file.jarvis] [--runner PATH]` delegates to a compatible Python host executable using `PATH run PLUGIN_DIRECTORY`. Set `JARVIS_PLUGIN_RUNNER` to configure the executable. It intentionally does not launch a bare Lua interpreter: `J` exists only inside the Jarvis host.
@@ -70,7 +69,7 @@ permissions:
   - storage
 ```
 
-`id`, `name`, `version`, `api_version`, and `entry` are required. IDs use lowercase reverse-domain segments; versions currently use three numeric components. API version `1` is the only version accepted by this SDK. Permissions are descriptive metadata for the host; the Python runtime must enforce them before exposing capabilities.
+`id`, `name`, `version`, `api_version`, and `entry` are required. IDs use lowercase reverse-domain segments; versions currently use three numeric components. API version `1` is the only version accepted by this SDK. The host enforces these permissions by exposing only the matching `J` API tables. For backward compatibility, manifests created by early SDK versions that omit `permissions` receive all four API v1 capabilities with a warning; new manifests should declare only the capabilities they need.
 
 ## Lua entry point
 
@@ -86,16 +85,24 @@ J.commands.register("hello", function(ctx)
 end)
 ```
 
-Other documented host APIs may include `J.system.info()`, `J.web.open()`, `J.file.open()`, `J.commands.logout()`, and `J.storage.get/set()`. Their availability and exact signatures are determined by the Python host, not by this packaging SDK.
+The host API currently includes only the methods listed in the Host API v1 section below. Additional capabilities will be introduced through versioned API extensions.
+
+## Host API v1
+
+- `J.log.info(message)` and `J.log.error(message)` are always available.
+- `J.events.on("startup" | "shutdown", callback)` requires `events`.
+- `J.commands.register(name, callback)` requires `commands`; registered names are matched against recognized speech. The callback receives `{ text = original_utterance }`.
+- `J.voice.say(text)` requires `voice`.
+- `J.storage.get(key)` and `J.storage.set(key, scalar)` require `storage`; values are stored per plugin in the app data directory.
 
 ## Security and runtime boundary
 
 - Archive extraction rejects absolute paths, parent traversal and symlinks.
-- Package validation rejects symlinks and special files in the source tree.
-- The SDK does not execute plugin code itself, grant permissions, or implement the `J` bridge.
-- Do not treat manifest permissions as a security boundary until the Python host validates and enforces them.
-- `run` requires a host-runner executable with the interface described above. No such runner is included because the current repository does not yet define the Python/Lua plugin host protocol.
+- The host validates API version, entry path, permission names and script size.
+- Lua's OS, IO, package, debug and dynamic-code-loading libraries are removed; an instruction-count hook limits runaway scripts.
+- This is an in-process capability restriction, **not an OS security sandbox**. Do not install plugins from untrusted sources; a malicious native extension or runtime exploit is outside this boundary.
+- Unsupported formats and API versions are not executed. They require a dedicated adapter.
 
 ## Current limitations
 
-This is an initial SDK contract (manifest API v1). The actual Jarvis Python runtime must agree on the manifest fields, archive layout, permission names, and host-runner interface before third-party packages can be considered runtime-compatible. See the parent repository's plugin architecture documentation as it evolves.
+The desktop voice host currently executes the documented `.jarvis` Lua API v1 format. It does not claim compatibility with arbitrary Python packages, native binaries, browser extensions, or other plugin ecosystems. Those require separately reviewed adapters.

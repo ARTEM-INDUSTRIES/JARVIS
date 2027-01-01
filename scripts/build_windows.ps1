@@ -22,7 +22,7 @@ foreach ($Path in @('dist', 'build', 'deployment')) {
     if (Test-Path $Path) { Remove-Item $Path -Recurse -Force }
 }
 
-& $Python -m py_compile $Entry agent_tools.py brain.py
+& $Python -m py_compile $Entry agent_tools.py brain.py plugin_runtime.py
 if ($LASTEXITCODE -ne 0) { throw 'Python syntax validation failed.' }
 
 & $Python 'scripts/prepare_deploy_spec.py' $Entry

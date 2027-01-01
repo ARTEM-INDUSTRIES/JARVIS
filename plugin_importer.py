@@ -176,7 +176,7 @@ class PluginImportManager(QObject):
                     raise
 
             self.refreshPlugins()
-            self._set_message(f"Модуль «{name}» импортирован. Для запуска Lua нужен совместимый runtime Jarvis.")
+            self._set_message(f"Модуль «{name}» импортирован. Он будет загружен при следующей голосовой команде.")
             return True
         except Exception as exc:
             self._set_message(f"Не удалось импортировать модуль: {exc}")

@@ -2,6 +2,7 @@
 # Runtime voice/model dependencies are intentionally not installed in CI.
 PySide6==6.11.3
 PyYAML>=6,<7
+lupa>=2.2,<3
 rapidfuzz>=3.9,<4
 requests>=2.31,<3
 mcp>=2.4.1,<3
