@@ -69,7 +69,7 @@ permissions:
   - storage
 ```
 
-`id`, `name`, `version`, `api_version`, and `entry` are required. IDs use lowercase reverse-domain segments; versions currently use three numeric components. API version `1` is the only version accepted by this SDK. The host enforces these permissions by exposing only the matching `J` API tables.
+`id`, `name`, `version`, `api_version`, and `entry` are required. IDs use lowercase reverse-domain segments; versions currently use three numeric components. API version `1` is the only version accepted by this SDK. The host enforces these permissions by exposing only the matching `J` API tables. For backward compatibility, manifests created by early SDK versions that omit `permissions` receive all four API v1 capabilities with a warning; new manifests should declare only the capabilities they need.
 
 ## Lua entry point
 
