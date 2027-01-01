@@ -504,6 +504,8 @@ ApplicationWindow {
             if (page === "settings") {
                 jarvis.refreshInputDevices()
                 jarvis.refreshModels()
+            } else {
+                pluginManager.refreshPlugins()
             }
         }
         background: Rectangle {
@@ -543,68 +545,107 @@ ApplicationWindow {
     Component {
         id: modulesContent
         ColumnLayout {
-            spacing: 13
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: "Импортируй расширение Jarvis в формате .jarvis. Пакет будет проверен и установлен локально."
+                color: "#91ADBC"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 126
+                Layout.preferredHeight: 190
                 radius: 16
-                color: "#0C2535"
-                border.color: "#24556B"
+                color: dropArea.containsDrag ? "#12394A" : "#0C2535"
+                border.color: dropArea.containsDrag ? "#70E4F0" : "#34798A"
+                border.width: dropArea.containsDrag ? 2 : 1
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 15
-                    spacing: 7
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text { text: "MODULE ECOSYSTEM"; color: "#7FA9BC"; font.pixelSize: 9; font.letterSpacing: 1.8; Layout.fillWidth: true }
-                        Rectangle {
-                            radius: 8
-                            color: "#173D4A"
-                            border.color: "#34798A"
-                            implicitWidth: coming.width + 18
-                            implicitHeight: 23
-                            Text { id: coming; anchors.centerIn: parent; text: "COMING SOON"; color: "#78E5E3"; font.pixelSize: 9; font.bold: true; font.letterSpacing: 0.8 }
-                        }
-                    }
-                    Text { text: "Модули скоро появятся"; color: "#E4F6FC"; font.pixelSize: 17; font.bold: true }
+                    anchors.centerIn: parent
+                    width: parent.width - 30
+                    spacing: 9
+                    Text { Layout.alignment: Qt.AlignHCenter; text: "⇩"; color: "#8AF1FF"; font.pixelSize: 34 }
                     Text {
                         Layout.fillWidth: true
-                        text: "Готовим каталог расширений, чтобы ты мог подключать модули сообщества и создавать собственные."
-                        color: "#91ADBC"
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
+                        text: dropArea.containsDrag ? "ОТПУСТИ ФАЙЛ ДЛЯ ИМПОРТА" : "ПЕРЕТАЩИ ФАЙЛ .JARVIS СЮДА"
+                        color: "#E4F6FC"; font.pixelSize: 12; font.bold: true
+                        horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                     }
-                }
-            }
-            Text { text: "ЧТО ПОЯВИТСЯ"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.4 }
-            Repeater {
-                model: [
-                    {name: "Каталог сообщества", detail: "Поиск и установка модулей", icon: "◇"},
-                    {name: "Мои расширения", detail: "Подключение собственных модулей", icon: "⌘"},
-                    {name: "SDK для разработчиков", detail: "Создание и публикация расширений", icon: "{}"}
-                ]
-                delegate: Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 64
-                    radius: 12
-                    color: "#0C1722"
-                    border.color: "#1D3545"
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 11
-                        spacing: 10
-                        Text { text: modelData.icon; color: "#72DDF2"; font.pixelSize: 19; Layout.preferredWidth: 27; horizontalAlignment: Text.AlignHCenter }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Text { text: modelData.name; color: "#D7EAF3"; font.pixelSize: 12; font.bold: true }
-                            Text { text: modelData.detail; color: "#7896A8"; font.pixelSize: 10; wrapMode: Text.WordWrap }
+                    Text { Layout.fillWidth: true; text: "Либо выбери пакет на диске"; color: "#91ADBC"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "ВЫБРАТЬ ФАЙЛ .JARVIS"
+                        onClicked: {
+                            var selected = pluginManager.choosePluginFile()
+                            if (selected.length)
+                                pluginManager.importPluginFile(selected)
                         }
-                        Text { text: "СКОРО"; color: "#73D9E5"; font.pixelSize: 9; font.bold: true }
+                        background: Rectangle { radius: 9; color: parent.down ? "#15516A" : "#12374A"; border.color: "#2D718B" }
+                        contentItem: Text { text: parent.text; color: "#DDF8FF"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                }
+                DropArea {
+                    id: dropArea
+                    anchors.fill: parent
+                    onEntered: function(drag) { drag.accepted = drag.hasUrls }
+                    onDropped: function(drop) {
+                        if (!drop.hasUrls || drop.urls.length === 0)
+                            return
+                        pluginManager.importPluginFile(drop.urls[0].toString())
+                        drop.acceptProposedAction()
                     }
                 }
             }
-            Item { Layout.fillHeight: true }
+            Text {
+                Layout.fillWidth: true
+                text: pluginManager.settingsMessage
+                color: "#79D8D6"; font.pixelSize: 10; wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { Layout.fillWidth: true; text: "УСТАНОВЛЕННЫЕ МОДУЛИ"; color: "#7698AA"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2 }
+                ToolButton {
+                    text: "↻"
+                    onClicked: pluginManager.refreshPlugins()
+                    contentItem: Text { text: parent.text; color: "#8ADFF0"; font.pixelSize: 19; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 100
+                radius: 12; color: "#0C1722"; border.color: "#1D3545"; clip: true
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+                    model: pluginManager.installedPlugins
+                    delegate: Rectangle {
+                        width: ListView.view.width; height: 54; radius: 9
+                        color: "#102332"; border.color: "#23475A"
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: 10
+                            ColumnLayout {
+                                Layout.fillWidth: true; spacing: 2
+                                Text { text: modelData.name; color: "#D7EAF3"; font.pixelSize: 11; font.bold: true; elide: Text.ElideRight }
+                                Text { text: modelData.id + " · v" + modelData.version; color: "#7896A8"; font.pixelSize: 9; elide: Text.ElideRight }
+                            }
+                            Text { text: "ИМПОРТИРОВАН"; color: "#79D8D6"; font.pixelSize: 8; font.bold: true }
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: pluginManager.installedPlugins.length === 0
+                        text: "Пока нет установленных модулей"
+                        color: "#718C9D"; font.pixelSize: 10
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "Импорт не запускает Lua-код. Для исполнения модулей требуется совместимый runtime Jarvis."
+                color: "#718C9D"; font.pixelSize: 9; wrapMode: Text.WordWrap
+            }
         }
     }
 
