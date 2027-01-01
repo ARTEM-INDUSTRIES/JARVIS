@@ -20,10 +20,10 @@ go build -o jarvis ./cmd/jarvis
 The executable is invoked as `jarvis` in the examples below. If you prefer the full command spelling, add a shell alias/wrapper for `jarvis plugin`; the current CLI accepts the subcommands directly:
 
 ```sh
-./jarvis init ./my-plugin --name "Weather" --id "com.example.weather"
+./jarvis plugin init --name "Weather" --id "com.example.weather" ./my-plugin
 cd my-plugin
-../jarvis validate
-../jarvis build
+../jarvis plugin validate
+../jarvis plugin build
 ```
 
 ## Commands
