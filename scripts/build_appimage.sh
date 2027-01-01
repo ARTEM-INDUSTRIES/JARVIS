@@ -49,6 +49,7 @@ ARGS=(
   --collect-all cryptography
   --collect-all argon2
   --collect-all keyring
+  --collect-all lupa
   --collect-all piper
   --hidden-import PySide6.QtQml
   --hidden-import PySide6.QtQuick
